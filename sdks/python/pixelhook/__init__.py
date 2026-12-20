@@ -558,6 +558,7 @@ _BATCH_EXTRA_OPTIONS = {
     "accept_language": "acceptLanguage",
     "http_auth": "httpAuth",
     "proxy": "proxy",
+    "stealth": "stealth",
     "full_page_scroll_delay_ms": "fullPageScrollDelayMs",
     "full_page_scroll_step_px": "fullPageScrollStepPx",
     "full_page_max_height": "fullPageMaxHeight",
@@ -874,6 +875,7 @@ class PixelhookClient:
         accept_language: str | None = None,
         http_auth: dict[str, str] | None = None,
         proxy: dict[str, str] | None = None,
+        stealth: str | None = None,
         full_page_scroll_delay_ms: int | None = None,
         full_page_scroll_step_px: int | None = None,
         full_page_max_height: int | None = None,
@@ -908,6 +910,13 @@ class PixelhookClient:
         ``accept_language``, ``http_auth`` (``{"username", "password"}``) and ``proxy``
         (``{"server", "username", "password"}``; must resolve to a public IP). Credentials in
         ``headers``, ``http_auth`` and ``proxy`` are never stored or echoed.
+
+        Bot-protected sites: ``stealth`` (paid plans; ``PLAN_UPGRADE_REQUIRED`` on Free).
+        ``"auto"`` acts like a person while a challenge page runs (up to 15 s), then retries once
+        in a fresh browser context; ``"always"`` also pauses and moves the mouse on every page.
+        +1 credit when stealth was used (``"auto"``: only when a challenge was met); a capture that
+        stays blocked is free. It never solves CAPTCHAs. ``diagnostics["stealth"]`` reports
+        ``used``, ``challengeSeen``, ``challengeCleared`` and ``attempts``.
 
         Full page: ``full_page_scroll_delay_ms`` (0-3000), ``full_page_scroll_step_px``
         (100-5000) and ``full_page_max_height`` (320-20000).
@@ -1006,6 +1015,7 @@ class PixelhookClient:
             "acceptLanguage": accept_language,
             "httpAuth": http_auth,
             "proxy": proxy,
+            "stealth": stealth,
             "fullPageScrollDelayMs": full_page_scroll_delay_ms,
             "fullPageScrollStepPx": full_page_scroll_step_px,
             "fullPageMaxHeight": full_page_max_height,

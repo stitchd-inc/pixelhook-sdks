@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- New capture parameter `stealth` (`"off"`, `"auto"` or `"always"`) for sites behind bot
+  protection, on captures, batches, presets and flow `captureOptions`. Paid plans only
+  (`PixelhookError` with code `PLAN_UPGRADE_REQUIRED` on Free); +1 credit when stealth was used.
+  `diagnostics["stealth"]` reports `mode`, `used`, `challengeSeen`, `challengeCleared` and
+  `attempts`.
+
 ## 3.1.1 (2026-12-20)
 
 No code changes. The project URL now points to the new repository, `stitchd-inc/pixelhook-sdks`, so PyPI trusted publishing works for it.

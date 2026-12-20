@@ -160,6 +160,7 @@ describe("request building", () => {
       acceptLanguage: "de-DE",
       httpAuth: { username: "u", password: "p" },
       proxy: { server: "http://proxy.example.com:8080", username: "u", password: "p" },
+      stealth: "auto",
       fullPageScrollDelayMs: 200,
       fullPageScrollStepPx: 600,
       fullPageMaxHeight: 8000,
