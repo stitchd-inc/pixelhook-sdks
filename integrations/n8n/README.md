@@ -168,7 +168,7 @@ nodes/Pixelhook/actions.ts                  one handler per resource and operati
 nodes/Pixelhook/GenericFunctions.ts         requests, error mapping, polling
 nodes/Pixelhook/descriptions/               node parameters
 nodes/PixelhookTrigger/                     trigger node and signature check
-icons/                                      light and dark icons
+icons/                                      the Pixelhook logo (same file for light and dark mode)
 test/                                       vitest tests
 ```
 
