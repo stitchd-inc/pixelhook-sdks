@@ -1,0 +1,58 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "langchain-pixelhook"
+version = "0.1.0"
+description = "LangChain integration for Pixelhook: a JavaScript-rendering document loader and agent tools"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [{ name = "Stitchd, Inc.", email = "support@pixelhook.dev" }]
+keywords = ["pixelhook", "langchain", "document-loader", "web-scraping", "markdown", "rag", "agents"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Internet :: WWW/HTTP",
+  "Typing :: Typed",
+]
+dependencies = [
+  "langchain-core>=0.3,<2",
+  "pixelhook>=3.1.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[project.urls]
+Homepage = "https://pixelhook.dev"
+Documentation = "https://pixelhook.dev/docs"
+Source = "https://github.com/stitchd-inc/pixelhook-sdks/tree/main/integrations/langchain-pixelhook"
+
+[tool.hatch.build.targets.wheel]
+packages = ["langchain_pixelhook"]
+
+[tool.hatch.build.targets.sdist]
+include = ["langchain_pixelhook", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py39"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.pyupgrade]
+# Pydantic evaluates annotations at runtime: keep Optional/List/Dict for Python 3.9.
+keep-runtime-typing = true

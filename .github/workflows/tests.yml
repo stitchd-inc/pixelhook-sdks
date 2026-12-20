@@ -46,3 +46,50 @@ jobs:
         with:
           persist-credentials: false
       - run: python -m unittest discover -s tests -v
+
+  integrations-node:
+    name: Integration (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [zapier, n8n, ai-sdk]
+    defaults:
+      run:
+        working-directory: integrations/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: integrations/${{ matrix.package }}/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - if: matrix.package == 'n8n'
+        run: npm run build && npm run lint
+      - if: matrix.package == 'ai-sdk'
+        run: npm run typecheck && npm run lint
+
+  integrations-python:
+    name: Integration (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [langchain-pixelhook, llama-index-readers-pixelhook]
+    container: python:3.13-slim
+    defaults:
+      run:
+        working-directory: integrations/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pip install . pytest ruff
+      - run: ruff check .
+      - run: python -m pytest -q
