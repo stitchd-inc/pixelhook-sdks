@@ -1,0 +1,112 @@
+name: Pixelhook Website Capture
+description: Capture screenshots, PDFs, videos and Markdown of web pages, run Capture Flows, audits and device comparisons with Pixelhook.
+author: Pixelhook
+branding:
+  icon: camera
+  color: purple
+
+inputs:
+  api-key:
+    description: Pixelhook API key. Store it as a secret and pass `${{ secrets.PIXELHOOK_API_KEY }}`.
+    required: true
+  base-url:
+    description: Pixelhook API base URL.
+    required: false
+    default: https://pixelhook.dev
+  mode:
+    description: "What to run: capture, flow, audit or compare."
+    required: false
+    default: capture
+
+  # capture mode
+  urls:
+    description: Pages to capture, separated by newlines or commas. On a deployment_status event, defaults to the deployment URL.
+    required: false
+  formats:
+    description: "Capture formats, separated by newlines or commas: png, jpeg, avif, webp, tiff, gif, pdf, video, html, mhtml, markdown, text, metadata, elements, json, audit. At most one image format."
+    required: false
+    default: png
+  device-profiles:
+    description: "Device profiles, separated by newlines or commas: desktop, desktop_1440p, desktop_4k, laptop, ipad_pro, iphone_15_pro, pixel_8. One capture per URL and device."
+    required: false
+    default: desktop
+  full-page:
+    description: Capture the full scrollable page.
+    required: false
+    default: "true"
+  wait-for-selector:
+    description: CSS selector to wait for before capturing.
+    required: false
+  capture-options:
+    description: JSON object of more Pixelhook capture options, merged into every capture request (for example `{"blockAdsAndBanners":true,"waitMs":500}`).
+    required: false
+  preset:
+    description: Capture preset id or name. Inputs and capture-options win over the preset.
+    required: false
+
+  # flow mode
+  flow-id:
+    description: Capture Flow id to run (flow mode).
+    required: false
+
+  # audit and compare modes
+  url:
+    description: Page to audit or compare. On a deployment_status event, defaults to the deployment URL.
+    required: false
+  min-score:
+    description: "Audit mode: fail when a score is below this. `80` checks the overall score and every category; `overall=80, accessibility=90` checks only those (overall, performance, accessibility, seo, security)."
+    required: false
+  profiles:
+    description: "Compare mode: 2 to 4 device profiles, separated by newlines or commas."
+    required: false
+    default: desktop,iphone_15_pro
+
+  # common
+  output-dir:
+    description: Folder for the downloaded files.
+    required: false
+    default: pixelhook-captures
+  upload-artifact:
+    description: Upload output-dir as a workflow artifact.
+    required: false
+    default: "true"
+  artifact-name:
+    description: Name of the workflow artifact. Give each job of a matrix its own name.
+    required: false
+    default: pixelhook-captures
+  fail-on-error:
+    description: Fail the step when a Pixelhook job fails. With false, failures are reported and the other jobs continue.
+    required: false
+    default: "true"
+  timeout-seconds:
+    description: How long to wait for each capture, flow run, audit or comparison.
+    required: false
+    default: "300"
+  comment-on-pr:
+    description: "On pull_request events, post or update one comment with the results. Needs `pull-requests: write`."
+    required: false
+    default: "false"
+  github-token:
+    description: Token for the pull request comment.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  capture-ids:
+    description: JSON array of the capture, run, audit or comparison ids.
+  results:
+    description: "JSON array of {url, device, id, status, files, creditsCharged, errorCode}."
+  output-dir:
+    description: Folder with the downloaded files.
+  credits-charged:
+    description: Total credits charged.
+  run-id:
+    description: Flow mode. The flow run id.
+  run-status:
+    description: Flow mode. The flow run status (completed, failed, blocked or error).
+  audit-scores:
+    description: Audit mode. JSON object of the scores, with overall.
+
+runs:
+  using: node24
+  main: dist/index.js

@@ -1,0 +1,66 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "llama-index-readers-pixelhook"
+version = "0.1.0"
+description = "llama-index readers pixelhook integration: load JavaScript-rendered web pages as Markdown"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9,<4.0"
+authors = [{ name = "Stitchd, Inc.", email = "support@pixelhook.dev" }]
+maintainers = [{ name = "pixelhook" }]
+keywords = ["pixelhook", "llama-index", "reader", "web", "markdown", "rag"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Topic :: Internet :: WWW/HTTP",
+  "Typing :: Typed",
+]
+dependencies = [
+  "llama-index-core>=0.12,<0.15",
+  "pixelhook>=3.1.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[project.urls]
+Homepage = "https://pixelhook.dev"
+Documentation = "https://pixelhook.dev/docs"
+Source = "https://github.com/stitchd-inc/pixelhook-sdks/tree/main/integrations/llama-index-readers-pixelhook"
+
+[tool.hatch.build.targets.sdist]
+include = ["llama_index/", "tests/", "README.md", "CHANGELOG.md", "LICENSE"]
+exclude = ["**/BUILD"]
+
+[tool.hatch.build.targets.wheel]
+include = ["llama_index/"]
+exclude = ["**/BUILD"]
+
+[tool.llamahub]
+contains_example = false
+import_path = "llama_index.readers.pixelhook"
+
+[tool.llamahub.class_authors]
+PixelhookWebReader = "pixelhook"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py39"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["llama_index.readers.pixelhook"]
+
+[tool.ruff.lint.pyupgrade]
+# Pydantic evaluates annotations at runtime: keep Optional/Union for Python 3.9.
+keep-runtime-typing = true

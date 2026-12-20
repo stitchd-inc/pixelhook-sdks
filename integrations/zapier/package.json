@@ -1,0 +1,26 @@
+{
+  "name": "pixelhook-zapier",
+  "version": "1.0.0",
+  "description": "Zapier integration for Pixelhook: capture websites as screenshots, PDFs and Markdown, run Capture Flows and react to flow alerts.",
+  "private": true,
+  "license": "MIT",
+  "main": "index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "jest",
+    "validate": "zapier-platform validate"
+  },
+  "dependencies": {
+    "zapier-platform-core": "19.4.0"
+  },
+  "devDependencies": {
+    "jest": "^30.5.2",
+    "nock": "^14.0.17",
+    "zapier-platform-cli": "19.4.0"
+  },
+  "jest": {
+    "testEnvironment": "node"
+  }
+}

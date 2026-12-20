@@ -1,0 +1,74 @@
+{
+  "name": "@pixelhook/ai-sdk",
+  "version": "0.1.0",
+  "description": "Pixelhook tools for the Vercel AI SDK: read JavaScript-rendered pages as Markdown, take screenshots and PDFs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stitchd-inc/pixelhook-sdks.git",
+    "directory": "integrations/ai-sdk"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "prepublishOnly": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "@pixelhook/sdk": "^3.1.1"
+  },
+  "peerDependencies": {
+    "ai": "^7.0.0",
+    "zod": "^3.25.76 || ^4.1.8"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "ai": "^7.1.15",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "pixelhook",
+    "ai-sdk",
+    "vercel-ai",
+    "ai",
+    "tools",
+    "agents",
+    "web-scraping",
+    "screenshot",
+    "markdown"
+  ],
+  "author": "Stitchd, Inc. <support@pixelhook.dev>",
+  "license": "MIT",
+  "homepage": "https://pixelhook.dev/docs",
+  "publishConfig": {
+    "access": "public"
+  }
+}

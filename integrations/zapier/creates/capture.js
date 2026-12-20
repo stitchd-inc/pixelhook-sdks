@@ -1,0 +1,169 @@
+'use strict';
+
+const hydrators = require('../hydrators');
+const {
+  IMAGE_FORMATS,
+  submitAndWait,
+  idempotencyField,
+  captureOutputFields,
+  captureSample,
+} = require('../lib/common');
+
+const FORMATS = [
+  'png', 'jpeg', 'webp', 'avif', 'tiff', 'gif', 'pdf', 'video', 'html', 'mhtml',
+  'markdown', 'text', 'metadata', 'elements', 'json',
+];
+const DEVICE_PROFILES = [
+  'desktop', 'desktop_1440p', 'desktop_4k', 'laptop', 'ipad_pro', 'iphone_15_pro', 'pixel_8',
+];
+
+// Zapier can send booleans as strings ("true", "false", "yes", "no").
+const toBool = (value) => value === true || /^(true|yes|1)$/i.test(String(value));
+
+const perform = async (z, bundle) => {
+  const input = bundle.inputData;
+  const url = String(input.url || '').trim();
+  const html = String(input.html || '');
+  if (Boolean(url) === Boolean(html)) {
+    throw new z.errors.Error('Enter either a URL or HTML, not both.', 'InvalidInput', 400);
+  }
+  const formats = [].concat(input.formats || ['png']).filter(Boolean);
+  const imageFormats = formats.filter((f) => IMAGE_FORMATS.includes(f));
+  if (imageFormats.length > 1) {
+    throw new z.errors.Error(
+      `Choose at most one image format per capture (you chose ${imageFormats.join(', ')}).`,
+      'InvalidInput',
+      400,
+    );
+  }
+  const selectors = input.extractSelectors || {};
+  if (formats.includes('json') && Object.keys(selectors).length === 0) {
+    throw new z.errors.Error(
+      'The "json" format needs at least one Extract Selector (a name and a CSS selector).',
+      'InvalidInput',
+      400,
+    );
+  }
+
+  const body = { formats };
+  if (url) body.url = url;
+  else body.html = html;
+  if (Object.keys(selectors).length) body.extractSelectors = selectors;
+  for (const key of ['deviceProfile', 'waitForSelector', 'colorScheme', 'preset']) {
+    if (input[key]) body[key] = input[key];
+  }
+  for (const key of ['fullPage', 'blockAdsAndBanners']) {
+    if (input[key] !== undefined && input[key] !== '') body[key] = toBool(input[key]);
+  }
+
+  const result = await submitAndWait(z, bundle, body);
+
+  // Attach the main file: the image if one was requested, otherwise the PDF.
+  const fileKind = imageFormats[0] || (formats.includes('pdf') ? 'pdf' : null);
+  result.file =
+    fileKind && result.hasArtifact
+      ? z.dehydrateFile(hydrators.downloadArtifact, {
+          captureId: result.id,
+          kind: fileKind === 'pdf' ? 'pdf' : undefined,
+          filename: `${result.id}.${fileKind === 'jpeg' ? 'jpg' : fileKind}`,
+        })
+      : null;
+  return result;
+};
+
+module.exports = {
+  key: 'capture',
+  noun: 'Capture',
+  display: {
+    label: 'Capture Website',
+    description:
+      'Captures a web page or HTML as a screenshot, PDF, Markdown, text and more, and returns the file.',
+  },
+  operation: {
+    perform,
+    inputFields: [
+      {
+        key: 'url',
+        label: 'URL',
+        required: false,
+        helpText: 'The page to capture, for example https://example.com. Enter a URL or HTML.',
+      },
+      {
+        key: 'html',
+        label: 'HTML',
+        type: 'text',
+        required: false,
+        helpText: 'Raw HTML to render instead of a URL.',
+      },
+      {
+        key: 'formats',
+        label: 'Formats',
+        list: true,
+        required: true,
+        default: 'png',
+        choices: FORMATS,
+        helpText:
+          'What to produce. At most one image format (png, jpeg, webp, avif, tiff, gif). Each format costs credits.',
+      },
+      {
+        key: 'deviceProfile',
+        label: 'Device',
+        required: false,
+        default: 'desktop',
+        choices: DEVICE_PROFILES,
+      },
+      {
+        key: 'fullPage',
+        label: 'Full Page',
+        type: 'boolean',
+        required: false,
+        default: 'false',
+        helpText: 'Capture the whole scrollable page, not only the first screen.',
+      },
+      {
+        key: 'waitForSelector',
+        label: 'Wait for Selector',
+        required: false,
+        helpText: 'A CSS selector to wait for before the capture, for example `#content`.',
+      },
+      {
+        key: 'blockAdsAndBanners',
+        label: 'Block Ads and Cookie Banners',
+        type: 'boolean',
+        required: false,
+        default: 'false',
+      },
+      {
+        key: 'colorScheme',
+        label: 'Color Scheme',
+        required: false,
+        choices: { light: 'Light', dark: 'Dark' },
+      },
+      {
+        key: 'preset',
+        label: 'Preset',
+        required: false,
+        helpText: 'The ID or name of a saved Pixelhook preset. Options you set here override it.',
+      },
+      {
+        key: 'extractSelectors',
+        label: 'Extract Selectors',
+        dict: true,
+        required: false,
+        helpText:
+          'Only for the "json" format: a name for each value and the CSS selector to read it from, for example `price` = `.price`.',
+      },
+      idempotencyField,
+    ],
+    sample: {
+      ...captureSample,
+      note: null,
+      file: 'https://pixelhook.dev/sample/cap_01JFX3K9Q2M7ZP4T8V6N5R2W1A.png',
+    },
+    outputFields: [
+      ...captureOutputFields,
+      { key: 'file', label: 'File', type: 'file' },
+      { key: 'note', label: 'Note' },
+    ],
+  },
+};
