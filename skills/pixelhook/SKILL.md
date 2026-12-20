@@ -16,6 +16,8 @@ All API and MCP requests authenticate with a bearer API key created in the Pixel
 
 Store the key in an environment variable (`PIXELHOOK_API_KEY`) — never hardcode it in source files.
 
+Claude and ChatGPT can skip the key for MCP: add `https://pixelhook.dev/mcp` as a custom connector and sign in with a Pixelhook account (OAuth). Steps: `https://pixelhook.dev/docs/connectors`. Calls to `/api/v1/...` still need an API key.
+
 ## Option 1: Hosted MCP Server (Recommended for AI Agents)
 
 Connect any MCP-compatible client (Claude Code, Claude Desktop, Cursor, Windsurf, Codex) to Pixelhook's Streamable HTTP MCP endpoint, `https://pixelhook.dev/mcp` (`https://pixelhook.dev/api/mcp` is an alias):
