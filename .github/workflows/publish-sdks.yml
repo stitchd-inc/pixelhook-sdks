@@ -1,0 +1,204 @@
+name: Publish SDKs
+
+# Publishes the JavaScript SDK to npm and the Python SDK to PyPI with trusted
+# publishing (OIDC). No registry tokens are stored in GitHub.
+#
+# Release by pushing a tag whose version matches the package version:
+#   git tag js-sdk-v3.0.0 && git push origin js-sdk-v3.0.0
+#   git tag python-sdk-v3.0.0 && git push origin python-sdk-v3.0.0
+# Or run the workflow by hand (Actions > Publish SDKs > Run workflow); it
+# publishes the version in package.json / pyproject.toml.
+#
+# A version that is already on the registry is skipped, not re-published.
+#
+# One-time setup (see PUBLISHING.md):
+#   npm:  package settings > Trusted publishing > GitHub Actions,
+#         workflow "publish-sdks.yml", environment "npm".
+#   PyPI: project > Publishing > add a GitHub trusted publisher,
+#         workflow "publish-sdks.yml", environment "pypi".
+
+on:
+  push:
+    tags:
+      - "js-sdk-v*"
+      - "python-sdk-v*"
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Which SDK to publish
+        type: choice
+        options:
+          - both
+          - javascript
+          - python
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-sdks-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  javascript-build:
+    name: Build and test @pixelhook/sdk
+    if: >-
+      startsWith(github.ref, 'refs/tags/js-sdk-v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.package != 'python')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # No id-token here: dependencies and build tooling run in this job, never next to the
+    # publishing credential.
+    permissions:
+      contents: read
+    outputs:
+      published: ${{ steps.version.outputs.published }}
+      tarball: ${{ steps.pack.outputs.tarball }}
+    defaults:
+      run:
+        working-directory: sdks/javascript
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: sdks/javascript/package-lock.json
+      - name: Read version
+        id: version
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF" == refs/tags/js-sdk-v* ]]; then
+            tag_version="${GITHUB_REF#refs/tags/js-sdk-v}"
+            if [[ "$tag_version" != "$version" ]]; then
+              echo "::error::Tag version $tag_version does not match package.json version $version"
+              exit 1
+            fi
+          fi
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "::notice::$name@$version is already on npm; skipping"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.version.outputs.published == 'false'
+        run: npm ci --ignore-scripts
+      - if: steps.version.outputs.published == 'false'
+        run: npm test
+      # The checks prepublishOnly would run: lint, format check, typecheck and build.
+      - if: steps.version.outputs.published == 'false'
+        run: npm run prepublishOnly
+      - if: steps.version.outputs.published == 'false'
+        id: pack
+        run: |
+          tarball=$(npm pack --ignore-scripts --json | node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(0, 'utf8'))[0].filename)")
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+      - if: steps.version.outputs.published == 'false'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: javascript-dist
+          path: sdks/javascript/${{ steps.pack.outputs.tarball }}
+          if-no-files-found: error
+
+  javascript-publish:
+    name: Publish @pixelhook/sdk to npm
+    needs: javascript-build
+    if: needs.javascript-build.outputs.published == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      id-token: write # trusted publishing + provenance
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      # Trusted publishing needs npm 11.5.1 or later. Pinned, and without install scripts.
+      - run: npm install -g --ignore-scripts npm@11.21.3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: javascript-dist
+          path: dist/
+      # Publishes the tarball built and tested above; no source checkout, no dependencies.
+      - run: npm publish "./dist/${{ needs.javascript-build.outputs.tarball }}" --access public --ignore-scripts
+
+  python-build:
+    name: Build pixelhook for PyPI
+    if: >-
+      startsWith(github.ref, 'refs/tags/python-sdk-v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.package != 'javascript')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      published: ${{ steps.version.outputs.published }}
+    defaults:
+      run:
+        working-directory: sdks/python
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Read version
+        id: version
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          module_version=$(python -c "import pixelhook; print(pixelhook.__version__)")
+          if [[ "$version" != "$module_version" ]]; then
+            echo "::error::pyproject.toml version $version does not match pixelhook.__version__ $module_version"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/python-sdk-v* ]]; then
+            tag_version="${GITHUB_REF#refs/tags/python-sdk-v}"
+            if [[ "$tag_version" != "$version" ]]; then
+              echo "::error::Tag version $tag_version does not match pyproject.toml version $version"
+              exit 1
+            fi
+          fi
+          status=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/pixelhook/$version/json")
+          if [[ "$status" == "200" ]]; then
+            echo "::notice::pixelhook $version is already on PyPI; skipping"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.version.outputs.published == 'false'
+        run: python -m unittest discover -s tests -v
+      - if: steps.version.outputs.published == 'false'
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+          python -m twine check dist/*
+      - if: steps.version.outputs.published == 'false'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: python-dist
+          path: sdks/python/dist/
+          if-no-files-found: error
+
+  python-publish:
+    name: Publish pixelhook to PyPI
+    needs: python-build
+    if: needs.python-build.outputs.published == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pixelhook/
+    permissions:
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: python-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

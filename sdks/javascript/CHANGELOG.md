@@ -1,0 +1,49 @@
+# Changelog
+
+## 3.1.0 (2026-12-19)
+
+New methods for pausing Capture Flows, plus types and documentation for API changes since 3.0.0.
+
+- `pauseFlow(flowId)` and `resumeFlow(flowId)` pause and resume a Capture Flow without deleting
+  it. `updateFlow()` takes the new `UpdateFlowOptions`, which adds `enabled` (`false` pauses,
+  `true` resumes). Flows report `pausedBy` (`"user"` or `"failures"`), `pausedAt`, `pausedReason`
+  and `consecutiveFailures`; running a paused flow fails with `409 FLOW_PAUSED`.
+- `createFlow()` / `updateFlow()` accept `captureOptions` (new `FlowCaptureOptions` type): waits,
+  failure conditions, request blocking, page cleanup, full-page controls, watermark,
+  `videoDurationMs` and `scrollVideo`. Interactive flows refuse `videoDurationMs` and `scrollVideo`
+  with `400 VALIDATION_ERROR`: their video records the whole run and is billed by the length it
+  recorded.
+- `CreateFlowOptions` adds `deviceProfile`, `compareProfiles` and `scheduleIntervalMinutes`, and
+  the advanced options accept `null` to clear them.
+- `CaptureOutputs.video` has `durationMs` (the recording's length), and `CaptureOutputs.mhtml` is
+  typed.
+- New `AlertRouteWebhookPayload` type for Capture Flow alerts sent to a Custom Webhook alert route
+  (`eventType`, `title`, `summary`, `targetUrl`, `runUrl`, `metrics`, `timestamp`).
+  `verifyWebhook()` verifies them with the route's secret.
+- `getRunDiff()` documents that a diff is recorded for flows with a `visual_change`,
+  `content_change` or `selector_text` rule.
+- README: alert delivery (Slack and Linear alerts link the run and attach before, after and
+  difference screenshots to change alerts), interactive flow video, and pausing a flow.
+
+## 3.0.0 (2026-12-19)
+
+A fresh start for `@pixelhook/sdk`. The 1.x and 2.x releases were pre-launch builds and are
+superseded by this version; it carries no compatibility code for them.
+
+The SDK covers the whole public API:
+
+- Asynchronous captures, audits, comparisons and flow runs. `capture()`, `audit()`, `compare()`
+  and `runFlow()` submit the job and wait for the result; `submitCapture()`, `submitAudit()`,
+  `submitComparison()` and `startFlowRun()` return the 202 body at once. `audit()`, `compare()`
+  and their `submit*` forms take one options object.
+- Batch captures, capture presets (`preset` by id or name), natural-language capture translation
+  and stored results (list, read, download, delete).
+- Signed render URLs: `signRenderUrl()` (server-signed) and `createSignedRenderUrl()` (signed
+  locally with a project render signing key).
+- Capture Flows: create, update, run, runs and alerts, with `alertRules`, `alertEmails` and
+  opt-in `alertRouteIds`; `listAlertRoutes()` lists the project's alert routes.
+- Webhook verification of the timestamped `X-Pixelhook-Signature-V2` signature:
+  `verifyWebhook(payload, headers, secret, options?)` and
+  `verifyWebhookSignature(payload, signature, timestamp, secret, options?)`.
+- Retries with backoff for rate limits, queue limits and transient errors, idempotency keys, and
+  typed errors (`PixelhookError` with the API's `code`).

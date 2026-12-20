@@ -1,0 +1,72 @@
+{
+  "name": "@pixelhook/sdk",
+  "version": "3.1.0",
+  "description": "Official JavaScript & TypeScript SDK for the Pixelhook Website Capture & Intelligence API",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stitchd-inc/pixelhook-sdks.git",
+    "directory": "sdks/javascript"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ./build.mjs",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepublishOnly": "npm run lint && npm run format:check && npm run typecheck && npm run build",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "esbuild": "^0.25.0",
+    "eslint": "^9.22.0",
+    "eslint-config-prettier": "^10.1.1",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "pixelhook",
+    "screenshot",
+    "screenshot-api",
+    "html-to-pdf",
+    "web-capture",
+    "avif",
+    "visual-diff",
+    "mcp"
+  ],
+  "author": "Stitchd, Inc. <support@pixelhook.dev>",
+  "license": "MIT",
+  "homepage": "https://pixelhook.dev/docs",
+  "publishConfig": {
+    "access": "public"
+  }
+}
