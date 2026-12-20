@@ -282,6 +282,14 @@ export interface CaptureRenderOptions {
   httpAuth?: HttpAuthCredentials;
   /** Route the capture browser through your own proxy (http:// or socks5://; no https:// proxies; socks5 without credentials). Credentials are never stored. */
   proxy?: CaptureProxy;
+  /**
+   * Stealth mode for bot-protected sites (paid plans; `PLAN_UPGRADE_REQUIRED` on Free). `auto` acts
+   * like a person while a challenge page runs (up to 15 s), then retries once in a fresh browser
+   * context; `always` also pauses and moves the mouse on every page. +1 credit when stealth was used
+   * (`auto`: only when a challenge was met); a capture that stays blocked is free. Never solves
+   * CAPTCHAs. `diagnostics.stealth` reports what happened. Default `off`.
+   */
+  stealth?: StealthMode;
 
   // --- Full-page scrolling ---
   /** Pause after each scroll step while loading a full page (0-3000 ms, default ~140 ms, adaptive). */
@@ -426,6 +434,9 @@ export interface LocalSignedRenderUrl {
   htmlEmbed: string;
 }
 
+/** Stealth modes for `stealth` (see CaptureRenderOptions.stealth). */
+export type StealthMode = "off" | "auto" | "always";
+
 /** Capture option keys a flow stores in `captureOptions`, with the same meaning as on a capture. */
 export type FlowCaptureOptionKey =
   | "failOn4xx"
@@ -451,6 +462,7 @@ export type FlowCaptureOptionKey =
   | "hideSelectors"
   | "omitBackground"
   | "acceptLanguage"
+  | "stealth"
   | "fullPageScrollDelayMs"
   | "fullPageScrollStepPx"
   | "fullPageMaxHeight"
@@ -805,7 +817,22 @@ export interface CaptureDiagnostics {
    */
   warnings?: string[];
   redactionWarnings?: string[];
+  /** What stealth did, when the capture asked for it. `used` sets the extra credit. */
+  stealth?: StealthDiagnostics;
   [key: string]: unknown;
+}
+
+/** `diagnostics.stealth`: what stealth mode did during a capture. */
+export interface StealthDiagnostics {
+  mode: "auto" | "always";
+  /** Stealth behaviour ran: always for `always`; for `auto`, only after a challenge page. */
+  used: boolean;
+  /** A bot challenge page was seen during the capture. */
+  challengeSeen: boolean;
+  /** A challenge cleared while stealth waited, so the real page was captured. */
+  challengeCleared: boolean;
+  /** Browser contexts used: 2 when the capture was retried in a fresh one. */
+  attempts: number;
 }
 
 export interface CaptureOutputs {

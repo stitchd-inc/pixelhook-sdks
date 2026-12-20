@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- New capture option `stealth` (`"off"`, `"auto"` or `"always"`; new `StealthMode` type) for
+  sites behind bot protection, on captures, batches and flows (`FlowCaptureOptionKey`). Paid
+  plans only (`403 PLAN_UPGRADE_REQUIRED` on Free); +1 credit when stealth was used.
+- `CaptureDiagnostics.stealth` (new `StealthDiagnostics` type) reports `mode`, `used`,
+  `challengeSeen`, `challengeCleared` and `attempts`.
+
 ## 3.1.1 (2026-12-20)
 
 No code changes. The package metadata now points to the new repository, `stitchd-inc/pixelhook-sdks`, so npm trusted publishing works for it.

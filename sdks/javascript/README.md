@@ -184,6 +184,7 @@ taller pages are scaled down with a warning (use `png` or `jpeg` for full resolu
 | Network identity   | `headers`, `cookies`, `userAgent`, `acceptLanguage`, `httpAuth`, `proxy`, `locale`, `timezone`, `geolocation`                                                 |
 | Full page          | `fullPage`, `fullPageScrollDelayMs`, `fullPageScrollStepPx`, `fullPageMaxHeight` (max 20000)                                                                  |
 | Output             | `watermark`, `resizeWidth`, `quality`, `extractSelectors`, `extractMode` (`text` / `detailed`), `redaction`, PDF and video options                            |
+| Bot protection     | `stealth` (`off` / `auto` / `always`; paid plans, +1 credit when used)                                                                                        |
 
 The page itself is never blocked by `blockUrls` / `blockResources`. `headers`, `httpAuth` and
 `proxy` credentials are never stored or echoed back.
