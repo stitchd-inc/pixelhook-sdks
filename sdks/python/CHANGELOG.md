@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.1 (2026-12-20)
+
+No code changes. The project URL now points to the new repository, `stitchd-inc/pixelhook-sdks`, so PyPI trusted publishing works for it.
+
 ## 3.1.0 (2026-12-19)
 
 New methods for pausing Capture Flows, plus documentation for API changes since 3.0.0.

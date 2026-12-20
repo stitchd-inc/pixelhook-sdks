@@ -18,7 +18,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-__version__ = "3.1.0"
+__version__ = "3.1.1"
 _CLIENT_ID = f"pixelhook-python/{__version__}"
 _DEFAULT_BASE_URL = "https://pixelhook.dev"
 

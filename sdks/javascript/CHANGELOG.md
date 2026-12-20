@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.1 (2026-12-20)
+
+No code changes. The package metadata now points to the new repository, `stitchd-inc/pixelhook-sdks`, so npm trusted publishing works for it.
+
 ## 3.1.0 (2026-12-19)
 
 New methods for pausing Capture Flows, plus types and documentation for API changes since 3.0.0.
