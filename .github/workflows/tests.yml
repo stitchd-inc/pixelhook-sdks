@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [zapier, n8n, ai-sdk, github-action]
+        package: [zapier, n8n, ai-sdk]
     defaults:
       run:
         working-directory: integrations/${{ matrix.package }}
@@ -73,8 +73,6 @@ jobs:
         run: npm run build && npm run lint
       - if: matrix.package == 'ai-sdk'
         run: npm run typecheck && npm run lint
-      - if: matrix.package == 'github-action'
-        run: npm run typecheck && npm run check-dist
 
   integrations-python:
     name: Integration (${{ matrix.package }})

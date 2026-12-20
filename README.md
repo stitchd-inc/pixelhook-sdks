@@ -10,7 +10,7 @@ Official client libraries and agent skill for [Pixelhook](https://pixelhook.dev)
 
 ## Integrations
 
-Not published yet. Each folder's README says how to publish it.
+Not published yet. Each folder's README says how to publish it. The GitHub Action is in its own repository, [`stitchd-inc/pixelhook-action`](https://github.com/stitchd-inc/pixelhook-action).
 
 | Path | What it is |
 | --- | --- |
@@ -19,6 +19,5 @@ Not published yet. Each folder's README says how to publish it.
 | [`integrations/langchain-pixelhook`](integrations/langchain-pixelhook) | `langchain-pixelhook`: LangChain document loader and tools (Python) |
 | [`integrations/llama-index-readers-pixelhook`](integrations/llama-index-readers-pixelhook) | `llama-index-readers-pixelhook`: LlamaIndex reader (Python) |
 | [`integrations/ai-sdk`](integrations/ai-sdk) | `@pixelhook/ai-sdk`: Vercel AI SDK tools (TypeScript) |
-| [`integrations/github-action`](integrations/github-action) | GitHub Action: screenshots on deploys and PRs, flow runs, audit gates, device comparisons |
 
 Releases: see [PUBLISHING.md](PUBLISHING.md).
