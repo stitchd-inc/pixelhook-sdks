@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   BLOCKABLE_RESOURCE_TYPES,
+  MANAGED_PROXY_COUNTRIES,
   CAPTURE_FORMATS,
   PixelhookClient,
   PixelhookConnectionError,
@@ -161,6 +162,8 @@ describe("request building", () => {
       httpAuth: { username: "u", password: "p" },
       proxy: { server: "http://proxy.example.com:8080", username: "u", password: "p" },
       stealth: "auto",
+      proxyMode: "always",
+      proxyCountry: "de",
       fullPageScrollDelayMs: 200,
       fullPageScrollStepPx: 600,
       fullPageMaxHeight: 8000,
@@ -188,6 +191,7 @@ describe("request building", () => {
   it("exposes the format and resource type lists", () => {
     expect(CAPTURE_FORMATS).toEqual(expect.arrayContaining(["webp", "tiff", "gif", "mhtml"]));
     expect(BLOCKABLE_RESOURCE_TYPES).toContain("font");
+    expect(MANAGED_PROXY_COUNTRIES).toEqual(expect.arrayContaining(["us", "de", "jp"]));
   });
 
   it("returns the parsed JSON body", async () => {

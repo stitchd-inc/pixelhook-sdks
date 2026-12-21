@@ -1,12 +1,25 @@
 # Changelog
 
-## Unreleased
+## 3.2.0 (2026-12-21)
+
+Support and documentation for the API's stealth mode, managed proxy, capture diagnostics and
+time-of-day flow schedules.
 
 - New capture parameter `stealth` (`"off"`, `"auto"` or `"always"`) for sites behind bot
   protection, on captures, batches, presets and flow `captureOptions`. Paid plans only
   (`PixelhookError` with code `PLAN_UPGRADE_REQUIRED` on Free); +1 credit when stealth was used.
-  `diagnostics["stealth"]` reports `mode`, `used`, `challengeSeen`, `challengeCleared` and
-  `attempts`.
+- New capture parameters `proxy_mode` (`"direct"` or `"always"`) and `proxy_country` (new
+  `MANAGED_PROXY_COUNTRIES` tuple) load the page through Pixelhook's managed residential proxy
+  (Pro plan and up), on captures and batches. `CAPTURE_ERROR_CODES` adds `PROXY_UNAVAILABLE` and
+  `PROXY_BUDGET_EXCEEDED`.
+- Documented the capture record's `diagnostics`: `summary` (one line), `stealth` (`mode`, `used`,
+  `challengeSeen`, `challengeCleared`, `attempts`), `network` (managed proxy country and
+  `proxyBytes`), `warnings` and `challengeDetected`. Prefer it to `diagnosticsJson`.
+- `create_flow()` / `update_flow()` document `captureOptions` `locale`, `timezone`,
+  `geolocation`, `stealth`, `proxyMode` and `proxyCountry`, and `scheduleTimeOfDay` with
+  `scheduleTimezone` for `daily` and `weekly` flows at a local time.
+- `get_batch()` documents the batch `status`, which is `"failed"` when every page failed.
+- `capabilities()` documents `stealth` and `managedProxy`.
 
 ## 3.1.1 (2026-12-20)
 

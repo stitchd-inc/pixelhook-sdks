@@ -165,6 +165,7 @@ request is charged only for the formats it delivered. Besides the general codes,
 | `WAIT_FOR_SELECTOR_TIMEOUT`, `WAIT_FOR_SELECTOR_HIDDEN_TIMEOUT`, `WAIT_FOR_FUNCTION_TIMEOUT` | a wait timed out (a warning instead with `bestAttempt: true`)                 |
 | `CLICK_SELECTOR_NOT_FOUND`, `HOVER_SELECTOR_NOT_FOUND`                                       | a `click` / `hover` target was not found (a warning with `bestAttempt: true`) |
 | `PROXY_INVALID`, `PROXY_CONNECTION_FAILED`                                                   | the `proxy` server is invalid or not public, or the connection failed         |
+| `PROXY_UNAVAILABLE`, `PROXY_BUDGET_EXCEEDED`                                                 | the managed proxy was down (0 credits), or the page moved more than 40 MB     |
 
 ## Capture Options
 
@@ -185,6 +186,7 @@ taller pages are scaled down with a warning (use `png` or `jpeg` for full resolu
 | Full page          | `fullPage`, `fullPageScrollDelayMs`, `fullPageScrollStepPx`, `fullPageMaxHeight` (max 20000)                                                                  |
 | Output             | `watermark`, `resizeWidth`, `quality`, `extractSelectors`, `extractMode` (`text` / `detailed`), `redaction`, PDF and video options                            |
 | Bot protection     | `stealth` (`off` / `auto` / `always`; paid plans, +1 credit when used)                                                                                        |
+| Managed proxy      | `proxyMode` (`direct` / `always`; Pro plan and up), `proxyCountry` (`MANAGED_PROXY_COUNTRIES`, default `us`)                                                  |
 
 The page itself is never blocked by `blockUrls` / `blockResources`. `headers`, `httpAuth` and
 `proxy` credentials are never stored or echoed back.
@@ -214,7 +216,7 @@ const shot = await client.capture({
   extractMode: "detailed",
 });
 
-console.log(shot.diagnosticsJson?.warnings); // e.g. a bestAttempt wait that timed out
+console.log(shot.diagnostics?.warnings); // e.g. a bestAttempt wait that timed out
 const meta = shot.extractedJson?.metadata;
 console.log(meta?.httpStatus, meta?.openGraph?.["og:image"], meta?.fonts?.length);
 // With extractMode "detailed" each key holds { text, html, attributes, bbox } matches.
@@ -224,6 +226,28 @@ console.log(prices?.price[0]?.bbox);
 // An MHTML web archive of the page.
 const archive = await client.capture({ url: "https://example.com", formats: ["mhtml"] });
 const mhtml = await client.downloadArtifact(archive.id, "mhtml"); // multipart/related bytes
+```
+
+Through Pixelhook's managed residential proxy, to see a site as visitors in another country do
+(Pro plan and up). `proxyMode: "always"` adds 5 credits for the first 5 MB through the proxy, then 2
+credits per further started MB (at most 75 more), billed by the bytes in
+`diagnostics.network.proxyBytes`. The capture gets the country's locale, time zone and geolocation
+unless you set them. It cannot be combined with `proxy`. A proxy outage fails as the free
+`PROXY_UNAVAILABLE`; `capabilities().managedProxy` says whether the proxy is available and lists
+its countries. Unpaid proxy traffic is limited per organization (`429 PROXY_RATE_LIMITED`).
+
+```ts
+const de = await client.capture({
+  url: "https://shop.example.com",
+  formats: ["png"],
+  proxyMode: "always",
+  proxyCountry: "de",
+  stealth: "auto", // act like a person if a bot challenge appears (paid plans)
+});
+
+// What stealth and the proxy did, as one line and as structured fields.
+console.log(de.diagnostics?.summary); // e.g. "stealth (auto): used, challenge cleared after retry; proxy (de): 1.2 MB"
+console.log(de.diagnostics?.stealth?.challengeCleared, de.diagnostics?.network?.proxyBytes);
 ```
 
 Behind a login or a corporate proxy:
@@ -404,7 +428,11 @@ and difference screenshots. Flow runs upload to the project's storage destinatio
 Settings), if it has one.
 
 `captureOptions` sets more capture options for every page (waits, failure conditions, request
-blocking, page cleanup, full-page controls, watermark, `videoDurationMs`, `scrollVideo`). An
+blocking, page cleanup, full-page controls, watermark, `locale`, `timezone`, `geolocation`,
+`stealth`, the managed proxy with `proxyMode` and `proxyCountry` (Pro plan and up; not on `audit` or
+`comparison` flows), `videoDurationMs`, `scrollVideo`). `daily` and `weekly` schedules can run at a
+local time: set `scheduleTimeOfDay` (`"09:30"`) and `scheduleTimezone` (`"America/New_York"`)
+together. An
 interactive flow captures its formats from the final page, and its `video` records the whole run,
 billed by its recorded length; it refuses `videoDurationMs` and `scrollVideo` with
 `400 VALIDATION_ERROR`. `updateFlow` also takes `enabled` to pause or resume the schedule.
@@ -428,6 +456,18 @@ const { flow } = await client.createFlow({
 
 // Pause the schedule.
 await client.updateFlow(String(flow.id), { enabled: false });
+
+// A daily check at 09:30 New York time, loaded from Germany through the managed proxy.
+await client.createFlow({
+  projectId: "proj_123",
+  name: "Pricing (DE)",
+  mode: "single_page",
+  startUrl: "https://shop.example.com/pricing",
+  schedule: "daily",
+  scheduleTimeOfDay: "09:30",
+  scheduleTimezone: "America/New_York",
+  captureOptions: { proxyMode: "always", proxyCountry: "de", stealth: "auto" },
+});
 
 // Alerts raised by the flow's rules, newest first.
 const { alerts } = await client.getFlowAlerts(String(flow.id), { limit: 20 });

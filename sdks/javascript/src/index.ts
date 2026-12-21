@@ -59,7 +59,10 @@ export type ArtifactKind = "video" | "pdf" | "html" | "mhtml";
  * - `WAIT_FOR_SELECTOR_TIMEOUT`, `WAIT_FOR_SELECTOR_HIDDEN_TIMEOUT`, `WAIT_FOR_FUNCTION_TIMEOUT`,
  *   `CLICK_SELECTOR_NOT_FOUND`, `HOVER_SELECTOR_NOT_FOUND`: a wait or click failed. With
  *   `bestAttempt: true` these become entries in `diagnostics.warnings` instead.
- * - `PROXY_INVALID` (bad or non-public proxy server) and `PROXY_CONNECTION_FAILED`.
+ * - `PROXY_INVALID` (bad or non-public proxy server) and `PROXY_CONNECTION_FAILED` (`proxy`
+ *   unreachable or refused the credentials).
+ * - `PROXY_UNAVAILABLE` (the managed proxy could not serve the capture; 0 credits) and
+ *   `PROXY_BUDGET_EXCEEDED` (more than 40 MB through the managed proxy), with `proxyMode: "always"`.
  */
 export type CaptureErrorCode =
   | "TARGET_HTTP_ERROR"
@@ -75,6 +78,8 @@ export type CaptureErrorCode =
   | "HOVER_SELECTOR_NOT_FOUND"
   | "PROXY_INVALID"
   | "PROXY_CONNECTION_FAILED"
+  | "PROXY_UNAVAILABLE"
+  | "PROXY_BUDGET_EXCEEDED"
   | (string & {});
 
 export interface CaptureCookie {
@@ -153,8 +158,10 @@ export interface HttpAuthCredentials {
 }
 
 /**
- * Your own HTTP(S) proxy for the capture browser. The server must resolve to a public IP address
- * (otherwise the capture fails with `PROXY_INVALID`). Credentials are never stored or echoed.
+ * Your own proxy for the capture browser (`http://` or `socks5://`). The server must resolve to a
+ * public IP address (otherwise the capture fails with `PROXY_INVALID`). Credentials are never stored
+ * or echoed. Pixelhook does not look up where the proxy exits: set `locale`, `timezone` (and
+ * optionally `geolocation`) to match it. For Pixelhook's managed proxy, use `proxyMode` instead.
  */
 export interface CaptureProxy {
   server: string;
@@ -283,6 +290,22 @@ export interface CaptureRenderOptions {
   /** Route the capture browser through your own proxy (http:// or socks5://; no https:// proxies; socks5 without credentials). Credentials are never stored. */
   proxy?: CaptureProxy;
   /**
+   * `always`: load the page through Pixelhook's managed residential proxy (Pro plan and up;
+   * `403 PLAN_UPGRADE_REQUIRED` below). It adds 5 credits for the first 5 MB through the proxy, then
+   * 2 credits per further started MB, at most 75 more, by `diagnostics.network.proxyBytes`; the most
+   * it can cost is reserved up front. A proxy outage fails as the free `PROXY_UNAVAILABLE`, and a
+   * page over 40 MB through the proxy as `PROXY_BUDGET_EXCEEDED`. Unpaid proxy traffic is limited
+   * per organization (`429 PROXY_RATE_LIMITED`). `direct` (default): load it from Pixelhook's
+   * servers. Cannot be combined with `proxy`. See `capabilities().managedProxy` for availability.
+   */
+  proxyMode?: ProxyMode;
+  /**
+   * Country the managed proxy exits in (see {@link MANAGED_PROXY_COUNTRIES}; case-insensitive,
+   * default `us`). Needs `proxyMode: "always"`. The capture also gets that country's locale, time
+   * zone and geolocation unless you set them.
+   */
+  proxyCountry?: ManagedProxyCountry | (string & {});
+  /**
    * Stealth mode for bot-protected sites (paid plans; `PLAN_UPGRADE_REQUIRED` on Free). `auto` acts
    * like a person while a challenge page runs (up to 15 s), then retries once in a fresh browser
    * context; `always` also pauses and moves the mouse on every page. +1 credit when stealth was used
@@ -344,7 +367,7 @@ export interface BatchCaptureOptions extends CaptureRenderOptions {
 
 export interface BatchCaptureResponse {
   batchId: string;
-  status: "queued" | "running" | "completed";
+  status: "queued" | "running" | "completed" | "failed";
   total: number;
   statusUrl: string;
 }
@@ -437,6 +460,44 @@ export interface LocalSignedRenderUrl {
 /** Stealth modes for `stealth` (see CaptureRenderOptions.stealth). */
 export type StealthMode = "off" | "auto" | "always";
 
+/** Managed proxy routing for `proxyMode` (see CaptureRenderOptions.proxyMode). */
+export type ProxyMode = "direct" | "always";
+
+/** Countries the managed proxy can exit in (`proxyCountry`). `capabilities().managedProxy.countries` has the live list. */
+export const MANAGED_PROXY_COUNTRIES = [
+  "us",
+  "ca",
+  "mx",
+  "br",
+  "ar",
+  "gb",
+  "ie",
+  "fr",
+  "de",
+  "nl",
+  "be",
+  "ch",
+  "at",
+  "es",
+  "pt",
+  "it",
+  "se",
+  "no",
+  "dk",
+  "fi",
+  "pl",
+  "au",
+  "nz",
+  "jp",
+  "kr",
+  "in",
+  "sg",
+  "ae",
+  "za",
+] as const;
+
+export type ManagedProxyCountry = (typeof MANAGED_PROXY_COUNTRIES)[number];
+
 /** Capture option keys a flow stores in `captureOptions`, with the same meaning as on a capture. */
 export type FlowCaptureOptionKey =
   | "failOn4xx"
@@ -462,16 +523,23 @@ export type FlowCaptureOptionKey =
   | "hideSelectors"
   | "omitBackground"
   | "acceptLanguage"
+  | "locale"
+  | "timezone"
+  | "geolocation"
   | "stealth"
   | "fullPageScrollDelayMs"
   | "fullPageScrollStepPx"
   | "fullPageMaxHeight"
-  | "watermark";
+  | "watermark"
+  | "proxyMode"
+  | "proxyCountry";
 
 /**
  * Advanced capture options applied to every page a flow captures (`captureOptions` on
  * {@link CreateFlowOptions}). Every option may be `null` to clear it. Flows are stored, so they
- * take no `httpAuth` or `proxy`.
+ * take no `httpAuth` or `proxy`; the managed proxy (`proxyMode`, `proxyCountry`) is allowed (Pro plan
+ * and up, not on `audit` or `comparison` flows), and each page pays its own proxy credits. `locale`,
+ * `timezone` and `geolocation` replace the managed proxy country's defaults.
  */
 export type FlowCaptureOptions = {
   [K in FlowCaptureOptionKey]?: CaptureRenderOptions[K] | null;
@@ -506,6 +574,14 @@ export interface CreateFlowOptions {
   schedule?: "manual" | "hourly" | "daily" | "weekly" | "custom";
   /** Minutes between runs, required for `schedule: "custom"` (plan minimums apply). */
   scheduleIntervalMinutes?: number | null;
+  /**
+   * `daily` / `weekly` only: the local time the flow runs at (`HH:MM`, 24-hour), in
+   * `scheduleTimezone`. Both or neither. Omit or send `null` to run every 24 h / 7 days from the
+   * first run instead.
+   */
+  scheduleTimeOfDay?: string | null;
+  /** IANA time zone (e.g. `America/New_York`) for `scheduleTimeOfDay`. Required with it. */
+  scheduleTimezone?: string | null;
   fullPage?: boolean;
   colorScheme?: "light" | "dark";
   crawlMaxPages?: number;
@@ -533,8 +609,9 @@ export interface CreateFlowOptions {
   customJs?: string | null;
   /**
    * More capture options for every page: waits, failure conditions, request blocking, page
-   * cleanup, full-page controls, watermark and video length. On `updateFlow` the object is merged
-   * into the stored options, and `null` clears them all.
+   * cleanup, full-page controls, watermark, locale / time zone / geolocation, stealth, the managed
+   * proxy and video length. On `updateFlow` the object is merged into the stored options, and
+   * `null` clears them all.
    */
   captureOptions?: FlowCaptureOptions | null;
 }
@@ -805,10 +882,21 @@ export interface CaptureMetadata {
   [key: string]: unknown;
 }
 
-/** Capture diagnostics. Unknown fields are kept. */
+/**
+ * Capture diagnostics. `CaptureRecord.diagnostics` (from `getCapture`) always has `summary`,
+ * `stealth`, `network`, `warnings` and `challengeDetected`; the webhook result can carry more fields.
+ * Unknown fields are kept.
+ */
 export interface CaptureDiagnostics {
+  /**
+   * One line for people and agents, for example
+   * `stealth (auto): used, challenge cleared after retry; proxy (us): 1.2 MB`. `null` when there is
+   * nothing to report. Use the structured fields in code.
+   */
+  summary?: string | null;
   consoleErrors?: string[];
   failedRequests?: number;
+  /** The final page was a bot challenge page. */
   challengeDetected?: boolean;
   zeroRetention?: boolean;
   /**
@@ -817,9 +905,22 @@ export interface CaptureDiagnostics {
    */
   warnings?: string[];
   redactionWarnings?: string[];
-  /** What stealth did, when the capture asked for it. `used` sets the extra credit. */
-  stealth?: StealthDiagnostics;
+  /** What stealth did, when the capture asked for it (`null` otherwise). `used` sets the extra credit. */
+  stealth?: StealthDiagnostics | null;
+  /** The managed proxy's route, country and bytes, when the capture used it (`null` otherwise). */
+  network?: CaptureNetwork | null;
   [key: string]: unknown;
+}
+
+/** `diagnostics.network`: present only when the capture loaded through the managed proxy. */
+export interface CaptureNetwork {
+  route: "proxy";
+  /** Exit country, lowercase ISO 3166-1 alpha-2. */
+  country: string;
+  /** Bytes through the proxy, both directions; the proxy part of the charge uses this number. `null` when unknown. */
+  proxyBytes: number | null;
+  /** The page hit the per-capture proxy limit (40 MB). */
+  capped: boolean;
 }
 
 /** `diagnostics.stealth`: what stealth mode did during a capture. */
@@ -870,6 +971,8 @@ export interface CaptureResult {
   durationMs?: number;
   httpStatus?: number | null;
   pageTitle?: string | null;
+  /** The URL the page ended on after redirects (`null` for HTML input and zero-retention captures). */
+  finalUrl?: string | null;
   viewport?: { width: number; height: number };
   deviceProfile?: string;
   outputs: CaptureOutputs;
@@ -1019,9 +1122,27 @@ export interface JobStatus {
   error?: { code: string; message: string };
   projectId?: string;
   zeroRetention?: boolean;
+  /** While `queued`: the job's 1-based place among the jobs waiting for the same pool, when known. */
+  queuePosition?: number;
+  /** Outcome of the job's webhook; only for jobs submitted with `webhookUrl`. */
+  webhookDelivery?: WebhookDelivery;
   createdAt: string;
   startedAt: string | null;
   completedAt: string | null;
+}
+
+/**
+ * Outcome of a job's webhook (only for jobs submitted with `webhookUrl`). Deliveries are retried up
+ * to 3 times on network errors, 5xx, 408 and 429.
+ */
+export interface WebhookDelivery {
+  status: "pending" | "delivered" | "failed";
+  attempts: number;
+  /** HTTP status your endpoint returned on the last attempt. */
+  lastStatusCode: number | null;
+  /** Why the last attempt failed (truncated; URL query strings removed). */
+  lastError: string | null;
+  lastAttemptAt: string | null;
 }
 
 /**
@@ -1041,6 +1162,8 @@ export interface CaptureRecord {
   httpStatus?: number | null;
   pageTitle?: string | null;
   targetUrl?: string | null;
+  /** The URL the page ended on after redirects (`null` for HTML input and zero-retention captures). */
+  finalUrl?: string | null;
   /** When the capture was submitted (ISO 8601). */
   createdAt?: string;
   /** When a browser started the capture. `null` for captures that never ran. */
@@ -1061,7 +1184,18 @@ export interface CaptureRecord {
   hasArtifact?: boolean;
   /** Where the artifact went when the capture uploaded to `byosUploadUrl` or a storage destination. */
   byosDelivery?: ByosDelivery | null;
-  /** Stored diagnostics, including `warnings` (for example from `bestAttempt`). */
+  /**
+   * What happened during the capture: `summary`, `stealth`, `network` (managed proxy),
+   * `warnings` (for example from `bestAttempt`) and `challengeDetected`. No page content.
+   */
+  diagnostics?: CaptureDiagnostics;
+  /** The managed proxy's route, country and bytes (the same as `diagnostics.network`); only when it was used. */
+  network?: CaptureNetwork;
+  /** Interactive flows: the step that failed, else `null`. */
+  failedStep?: unknown;
+  /** Outcome of the capture's webhook; only for captures submitted with `webhookUrl`. */
+  webhookDelivery?: WebhookDelivery;
+  /** All stored diagnostics. Its fields can change; read `diagnostics` for the documented subset. */
   diagnosticsJson?: CaptureDiagnostics | null;
   [key: string]: unknown;
 }
@@ -1203,6 +1337,29 @@ export interface ComparisonResult {
   results: ComparisonRun[];
 }
 
+/**
+ * `capabilities()`: live capability metadata. Only the fields below are typed; the response has
+ * more (formats, device profiles, limits, plans and others) and they are kept.
+ */
+export interface Capabilities {
+  /** The API's version. */
+  version?: string;
+  /** Stealth mode: its modes, default, extra credits, challenge wait and the plans that include it. */
+  stealth?: {
+    modes: StealthMode[];
+    defaultMode: StealthMode;
+    credits: number;
+    challengeWaitMs: number;
+    plans: string[];
+  };
+  /**
+   * Whether this deployment can load pages through the managed proxy right now, and the countries
+   * it accepts. When `available` is false, `proxyMode: "always"` fails with the free `PROXY_UNAVAILABLE`.
+   */
+  managedProxy?: { available: boolean; countries: string[] };
+  [key: string]: unknown;
+}
+
 export interface PixelhookClientConfig {
   apiKey: string;
   baseUrl?: string;
@@ -1231,7 +1388,7 @@ export interface PixelhookClientConfig {
 }
 
 /** The SDK version, sent as `User-Agent` / `X-Pixelhook-Client: pixelhook-js/<version>`. */
-export const SDK_VERSION = "3.1.1";
+export const SDK_VERSION = "3.2.0";
 
 const CLIENT_ID = `pixelhook-js/${SDK_VERSION}`;
 const DEFAULT_BASE_URL = "https://pixelhook.dev";
@@ -2327,7 +2484,8 @@ export class PixelhookClient {
     );
   }
 
-  capabilities(): Promise<Record<string, unknown>> {
+  /** Live capability metadata (`GET /api/v1/capabilities`; no API key needed). */
+  capabilities(): Promise<Capabilities> {
     return this.request("/api/v1/capabilities", "GET");
   }
 }

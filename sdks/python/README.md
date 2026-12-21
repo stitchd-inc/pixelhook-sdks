@@ -161,6 +161,7 @@ request is charged only for the formats it delivered. Besides the general codes,
 | `WAIT_FOR_SELECTOR_TIMEOUT`, `WAIT_FOR_SELECTOR_HIDDEN_TIMEOUT`, `WAIT_FOR_FUNCTION_TIMEOUT` | a wait timed out (a warning instead with `best_attempt=True`)                 |
 | `CLICK_SELECTOR_NOT_FOUND`, `HOVER_SELECTOR_NOT_FOUND`                                       | a `click` / `hover` target was not found (a warning with `best_attempt=True`) |
 | `PROXY_INVALID`, `PROXY_CONNECTION_FAILED`                                                   | the `proxy` server is invalid or not public, or the connection failed         |
+| `PROXY_UNAVAILABLE`, `PROXY_BUDGET_EXCEEDED`                                                 | the managed proxy was down (0 credits), or the page moved more than 40 MB     |
 
 ## Capture Options
 
@@ -181,6 +182,7 @@ taller pages are scaled down with a warning (use `png` or `jpeg` for full resolu
 | Full page          | `full_page`, `full_page_scroll_delay_ms`, `full_page_scroll_step_px`, `full_page_max_height` (max 20000)                                                                |
 | Output             | `watermark`, `resize_width`, `quality`, `extract_selectors`, `extract_mode` (`text` / `detailed`), `redaction`, PDF and video options                                   |
 | Bot protection     | `stealth` (`off` / `auto` / `always`; paid plans, +1 credit when used)                                                                                                    |
+| Managed proxy      | `proxy_mode` (`direct` / `always`; Pro plan and up), `proxy_country` (`MANAGED_PROXY_COUNTRIES`, default `us`)                                                            |
 
 The page itself is never blocked by `block_urls` / `block_resources`. `headers`, `http_auth` and
 `proxy` credentials are never stored or echoed back.
@@ -209,7 +211,7 @@ shot = client.capture(
     extract_selectors={"price": ".price"},
     extract_mode="detailed",  # each match: {"text", "html", "attributes", "bbox"}
 )
-print((shot.get("diagnosticsJson") or {}).get("warnings"))
+print(shot["diagnostics"]["warnings"])  # e.g. a best_attempt wait that timed out
 # metadata adds httpStatus, responseHeaders, openGraph, twitter, icons and fonts.
 meta = shot["extractedJson"]["metadata"]
 print(meta["httpStatus"], meta["openGraph"].get("og:image"), len(meta["fonts"]))
@@ -218,6 +220,22 @@ print(shot["extractedJson"]["json"]["price"][0]["bbox"])
 # An MHTML web archive of the page.
 archive = client.capture(url="https://example.com", formats=["mhtml"])
 mhtml = client.download_artifact(archive["id"], kind="mhtml")  # multipart/related bytes
+
+# Through Pixelhook's managed residential proxy, as a visitor in Germany sees the site (Pro plan
+# and up): +5 credits for the first 5 MB through the proxy, then +2 per further started MB (at
+# most +75). The capture gets the country's locale, time zone and geolocation unless you set them.
+# A proxy outage fails as the free PROXY_UNAVAILABLE; capabilities()["managedProxy"] says whether
+# the proxy is available and lists its countries.
+de = client.capture(
+    url="https://shop.example.com",
+    formats=["png"],
+    proxy_mode="always",
+    proxy_country="de",
+    stealth="auto",  # act like a person if a bot challenge appears (paid plans)
+)
+# One line, e.g. "stealth (auto): used, challenge cleared after retry; proxy (de): 1.2 MB",
+# plus the structured fields: stealth, network (proxyBytes), warnings, challengeDetected.
+print(de["diagnostics"]["summary"], de["diagnostics"]["network"]["proxyBytes"])
 
 # Behind HTTP auth or your own proxy (credentials are never stored).
 client.capture(
@@ -373,7 +391,11 @@ before, after and difference screenshots. Flow runs upload to the project's stor
 (Project Settings), if it has one.
 
 `captureOptions` sets more capture options for every page (waits, failure conditions, request
-blocking, page cleanup, full-page controls, watermark, `videoDurationMs`, `scrollVideo`). An
+blocking, page cleanup, full-page controls, watermark, `locale`, `timezone`, `geolocation`,
+`stealth`, the managed proxy with `proxyMode` and `proxyCountry` (Pro plan and up; not on `audit` or
+`comparison` flows), `videoDurationMs`, `scrollVideo`). `daily` and `weekly` schedules can run at a
+local time: set `scheduleTimeOfDay` (`"09:30"`) and `scheduleTimezone` (`"America/New_York"`)
+together. An
 interactive flow captures its formats from the final page, and its `video` records the whole run,
 billed by its recorded length; it refuses `videoDurationMs` and `scrollVideo` with
 `400 VALIDATION_ERROR`. `update_flow` also takes `enabled` to pause or resume the schedule.
@@ -397,6 +419,20 @@ flow = client.create_flow(
 )["flow"]
 
 client.update_flow(flow["id"], {"enabled": False})  # pause the schedule
+
+# A daily check at 09:30 New York time, loaded from Germany through the managed proxy.
+client.create_flow(
+    {
+        "projectId": "proj_123",
+        "name": "Pricing (DE)",
+        "mode": "single_page",
+        "startUrl": "https://shop.example.com/pricing",
+        "schedule": "daily",
+        "scheduleTimeOfDay": "09:30",
+        "scheduleTimezone": "America/New_York",
+        "captureOptions": {"proxyMode": "always", "proxyCountry": "de", "stealth": "auto"},
+    }
+)
 
 # Alerts raised by the flow's rules, newest first.
 alerts = client.get_flow_alerts(flow["id"], limit=20)["alerts"]
