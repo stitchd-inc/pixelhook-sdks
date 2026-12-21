@@ -63,6 +63,9 @@ module.exports = {
       { key: 'ruleType', label: 'Rule Type' },
       { key: 'status', label: 'Status' },
       { key: 'summary', label: 'Summary' },
+      // The other rule types have their own details, which Zapier finds in the live result.
+      { key: 'details__diffPct', label: 'Changed Pixels (%)', type: 'number' },
+      { key: 'details__thresholdPct', label: 'Change Threshold (%)', type: 'number' },
       { key: 'createdAt', label: 'Created At', type: 'datetime' },
     ],
   },

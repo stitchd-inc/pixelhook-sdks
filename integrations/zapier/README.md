@@ -68,7 +68,7 @@ Zapier uses to find new items.
 
 | Trigger                   | What it does                                                                                            |
 | ------------------------- | ------------------------------------------------------------------------------------------------------- |
-| **New Completed Capture** | Starts when a capture in the project completes (`GET /api/v1/captures?status=completed&limit=50`).       |
+| **New Completed Capture** | Starts when a capture in the project completes (`GET /api/v1/captures?status=completed&limit=50`). For the Markdown, text and diagnostics, add a **Find Capture** step with its ID. |
 | **New Flow Run**          | Starts when a run of the chosen flow finishes (completed, failed or blocked). Runs in progress are skipped, so each run triggers once, with its result. |
 | **New Flow Alert**        | Starts when an alert rule of the chosen flow fires or recovers. Optional filter: Triggered or Recovered. |
 | List Flows (hidden)       | Fills the flow dropdowns.                                                                               |

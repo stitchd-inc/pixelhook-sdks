@@ -481,14 +481,18 @@ describe('triggers', () => {
       .query({ status: 'completed', limit: '50' })
       .reply(200, {
         captures: [
-          { id: 'cap_b', status: 'completed', extractedJson: { text: 'hi' } },
-          { id: 'cap_a', status: 'completed', extractedJson: null },
+          { id: 'cap_b', status: 'completed', pageTitle: 'Example', creditsCharged: 1, artifactMime: 'image/png' },
+          { id: 'cap_a', status: 'completed' },
         ],
         nextCursor: null,
       });
     const items = await appTester(App.triggers.completed_capture.operation.perform, { authData });
     expect(items.map((i) => i.id)).toEqual(['cap_b', 'cap_a']);
-    expect(items[0].text).toBe('hi');
+    expect(items[0]).toMatchObject({ pageTitle: 'Example', creditsCharged: 1 });
+    // The list does not return these, so the trigger must not report them as empty.
+    for (const key of ['markdown', 'text', 'hasArtifact', 'diagnosticsSummary']) {
+      expect(items[0]).not.toHaveProperty(key);
+    }
     for (const item of items) expect(Object.keys(item).sort()).toEqual(sampleKeys('completed_capture'));
   });
 
