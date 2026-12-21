@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- No changes to the package. This version is published from GitHub Actions with npm trusted
+  publishing (OIDC) instead of a token.
+
 ## 0.2.0
 
 - Capture > Create: new options **Stealth** (`off`, `auto`, `always`; paid plans, 1 extra credit when used), **Proxy Mode** (`always` loads the page through Pixelhook's managed residential proxy; Pro plan and up) and **Proxy Country** (the proxy's exit country).

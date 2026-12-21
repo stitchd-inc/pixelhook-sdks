@@ -1,6 +1,6 @@
 {
   "name": "@pixelhook/ai-sdk",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Pixelhook tools for the Vercel AI SDK: read JavaScript-rendered pages as Markdown, take screenshots and PDFs",
   "repository": {
     "type": "git",

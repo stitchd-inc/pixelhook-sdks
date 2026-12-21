@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- No changes to the package. This version is published from GitHub Actions with npm trusted
+  publishing (OIDC) instead of a token.
+
 ## 0.2.0
 
 - The tool outputs have `diagnosticsSummary` when the capture has something to report: one line

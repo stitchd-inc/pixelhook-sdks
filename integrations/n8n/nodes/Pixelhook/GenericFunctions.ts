@@ -12,7 +12,7 @@ import { NodeApiError, NodeOperationError, sleep } from 'n8n-workflow';
 import { randomUUID } from 'node:crypto';
 
 /** Keep in sync with package.json (a test checks this). */
-export const PACKAGE_VERSION = '0.2.0';
+export const PACKAGE_VERSION = '0.2.1';
 export const CLIENT_ID = `pixelhook-n8n/${PACKAGE_VERSION}`;
 export const DEFAULT_BASE_URL = 'https://pixelhook.dev';
 export const CREDENTIAL_NAME = 'pixelhookApi';
