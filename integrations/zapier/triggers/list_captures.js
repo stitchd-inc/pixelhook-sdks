@@ -2,9 +2,9 @@
 
 const { apiUrl } = require('../lib/common');
 
-const perform = async (z, bundle) => {
+const perform = async (z) => {
   const response = await z.request({
-    url: apiUrl(z, bundle, '/api/v1/captures'),
+    url: apiUrl('/api/v1/captures'),
     params: { limit: 100 },
   });
   // Expired captures are still listed, but their results are deleted and reading one fails.

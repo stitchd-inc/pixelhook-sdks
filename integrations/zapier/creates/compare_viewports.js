@@ -26,7 +26,7 @@ const perform = async (z, bundle) => {
 
   const key = idempotencyKey(bundle, 'comparison');
   const accepted = await z.request({
-    url: apiUrl(z, bundle, '/api/v1/comparisons'),
+    url: apiUrl('/api/v1/comparisons'),
     method: 'POST',
     headers: key ? { 'Idempotency-Key': key } : {},
     body,
@@ -36,7 +36,7 @@ const perform = async (z, bundle) => {
   const data = await pollUntil(
     async () => {
       const response = await z.request({
-        url: apiUrl(z, bundle, `/api/v1/comparisons/${encodeURIComponent(id)}`),
+        url: apiUrl(`/api/v1/comparisons/${encodeURIComponent(id)}`),
       });
       return response.data;
     },

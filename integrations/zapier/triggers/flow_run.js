@@ -13,7 +13,7 @@ const {
 const perform = async (z, bundle) => {
   const flowId = requireFlowId(z, bundle);
   const response = await z.request({
-    url: apiUrl(z, bundle, `/api/v1/flows/${encodeURIComponent(flowId)}/runs`),
+    url: apiUrl(`/api/v1/flows/${encodeURIComponent(flowId)}/runs`),
   });
   // Only finished runs: Zapier sees each id once, so a run that is still going would never
   // trigger again with its result.

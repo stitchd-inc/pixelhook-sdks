@@ -13,7 +13,7 @@ const perform = async (z, bundle) => {
   // A blank ID would request the list of captures instead of one capture.
   if (!id) return [];
   const response = await z.request({
-    url: apiUrl(z, bundle, `/api/v1/captures/${encodeURIComponent(id)}`),
+    url: apiUrl(`/api/v1/captures/${encodeURIComponent(id)}`),
     skipThrowForStatus: true,
   });
   if (response.status === 404) return [];

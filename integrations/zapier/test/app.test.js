@@ -46,21 +46,14 @@ describe('authentication', () => {
     expect(appError(err).message).toContain('Invalid API key.');
   });
 
-  test('uses a custom base URL', async () => {
-    nock('https://staging.pixelhook.dev')
-      .get('/api/v1/flows')
-      .matchHeader('authorization', 'Bearer pl_live_test_1234')
-      .reply(200, { flows: [] });
+  test('sends the key to pixelhook.dev only, also for a connection with an old Base URL', async () => {
+    api().get('/api/v1/flows').reply(200, { flows: [] });
     await appTester(App.authentication.test, {
-      authData: { ...authData, baseUrl: 'https://staging.pixelhook.dev/' },
+      authData: { ...authData, baseUrl: 'https://staging.pixelhook.dev' },
     });
-  });
 
-  test('rejects a plain http base URL that is not localhost', async () => {
-    const err = await appTester(App.authentication.test, {
-      authData: { ...authData, baseUrl: 'http://pixelhook.example.com' },
-    }).catch((e) => e);
-    expect(appError(err).code).toBe('InvalidBaseUrl');
+    nock('https://other.example.com', { badheaders: ['authorization'] }).get('/').reply(200, {});
+    await appTester((z) => z.request('https://other.example.com/'), { authData });
   });
 
   test('labels the connection without showing the key', () => {

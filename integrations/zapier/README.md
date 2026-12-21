@@ -8,14 +8,13 @@ JavaScript).
 
 ## Connect an account
 
-Users connect with two fields:
+Users connect with one field:
 
 | Field    | Required | Notes                                                                                              |
 | -------- | -------- | -------------------------------------------------------------------------------------------------- |
 | API Key  | Yes      | A project key (`pl_live_...`) or agent key (`pl_agent_...`) from the Pixelhook dashboard.            |
-| Base URL | No       | Default `https://pixelhook.dev`. Must use `https://`; plain `http://` works only for `localhost`.    |
 
-A key belongs to one project, so there is no project field. Zapier checks the connection with
+The app always calls `https://pixelhook.dev`. A key belongs to one project, so there is no project field. Zapier checks the connection with
 `GET /api/v1/flows`. The connection label shows the key type and its last 4 characters, for
 example `pl_live_…a1b2`.
 
@@ -129,7 +128,7 @@ dependency, so `npx zapier-platform ...` works in this folder. You can also inst
 
 ```
 index.js                     app definition (auth, middleware, triggers, creates, searches)
-authentication.js            API key + base URL, connection test
+authentication.js            API key, connection test
 hydrators.js                 downloads capture files for later Zap steps
 lib/common.js                headers, error handling, polling, shared fields and samples
 creates/                     Capture Website, Extract Markdown, Run Flow, Compare Viewports

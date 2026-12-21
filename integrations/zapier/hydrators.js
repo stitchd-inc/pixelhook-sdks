@@ -10,7 +10,7 @@ const downloadArtifact = async (z, bundle) => {
   const { captureId, kind, filename } = bundle.inputData;
   const query = kind ? `?kind=${encodeURIComponent(kind)}` : '';
   const request = z.request({
-    url: apiUrl(z, bundle, `/api/v1/captures/${encodeURIComponent(captureId)}/artifact${query}`),
+    url: apiUrl(`/api/v1/captures/${encodeURIComponent(captureId)}/artifact${query}`),
     raw: true,
   });
   return z.stashFile(request, undefined, filename);
