@@ -31,7 +31,7 @@ module.exports = {
         key: 'url',
         label: 'URL',
         required: true,
-        helpText: 'The page to read, for example https://example.com/blog/post.',
+        helpText: 'The page to read, for example `https://example.com/blog/post`.',
       },
       idempotencyField,
     ],
