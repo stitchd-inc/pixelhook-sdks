@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- README: the example API key starts with `pl_live_`, like real Pixelhook keys (it showed `ph_live_`).
+
 ## 0.2.1
 
 - Needs `@pixelhook/sdk` 3.2.1 or later (was `^3.1.1`). 3.2.1 changes only documentation.
