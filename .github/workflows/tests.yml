@@ -90,6 +90,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: pip install . pytest ruff
+      # Install the Python SDK from this checkout first, so a change that needs an SDK version
+      # not yet on PyPI is tested against it (the SDK is published after merge).
+      - run: pip install ../../sdks/python . pytest ruff
       - run: ruff check .
       - run: python -m pytest -q
