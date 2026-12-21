@@ -10,7 +10,7 @@ Official client libraries and agent skill for [Pixelhook](https://pixelhook.dev)
 
 ## Integrations
 
-Not published yet. Each folder's README says how to publish it. The GitHub Action is in its own repository, [`stitchd-inc/pixelhook-action`](https://github.com/stitchd-inc/pixelhook-action).
+Not published yet. [PUBLISHING.md](PUBLISHING.md#integrations) says how to publish them (Zapier: its README). The GitHub Action is in its own repository, [`stitchd-inc/pixelhook-action`](https://github.com/stitchd-inc/pixelhook-action).
 
 | Path | What it is |
 | --- | --- |

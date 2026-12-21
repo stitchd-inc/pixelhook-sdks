@@ -181,58 +181,7 @@ test/                                       vitest tests
 
 Since May 1, 2026, n8n accepts only community nodes that are published from GitHub Actions with npm provenance. Do not publish from your computer. (`npm publish` is blocked locally by the `prepublishOnly` script.)
 
-### One-time setup
-
-1. Add the workflow below to the repository as `.github/workflows/publish-n8n.yml`.
-2. Publish the first version. npm needs the package to exist before you can add a trusted publisher. Either publish 0.1.0 once with a short-lived granular npm token (save it as the `NPM_TOKEN` repository secret, run the workflow, then delete the secret), or ask npm support.
-3. On npmjs.com, open `n8n-nodes-pixelhook` > **Settings** > **Trusted Publisher**. Select **GitHub Actions** and enter: organization `stitchd-inc`, repository `pixelhook-sdks`, workflow `publish-n8n.yml`, environment `npm`. Save.
-
-```yaml
-name: Publish n8n node
-
-on:
-  push:
-    tags: ["n8n-v*"]
-
-permissions:
-  contents: read
-
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    environment: npm
-    permissions:
-      contents: read
-      id-token: write # npm provenance and trusted publishing
-    defaults:
-      run:
-        working-directory: integrations/n8n
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-          registry-url: "https://registry.npmjs.org"
-          cache: npm
-          cache-dependency-path: integrations/n8n/package-lock.json
-      # Trusted publishing needs npm 11.5.1 or later.
-      - run: npm install -g --ignore-scripts npm@11.21.3
-      - name: Check tag matches package.json
-        run: |
-          version=$(node -p "require('./package.json').version")
-          [ "${GITHUB_REF#refs/tags/n8n-v}" = "$version" ] || { echo "::error::Tag does not match $version"; exit 1; }
-      - run: npm ci
-      - run: npm test
-      # In GitHub Actions, `n8n-node release` runs lint and build, then `npm publish` with provenance.
-      - run: npm run release
-        env:
-          # Only for the first publish (see step 2 above). Leave the secret unset afterwards.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-```
-
-The action versions are the ones pinned in `publish-sdks.yml`. Unlike that workflow, this one installs dependencies in the job that holds the publishing credential, because `n8n-node release` builds and publishes in one step. If you want the same split as `publish-sdks.yml`, build and `npm pack` in one job and run `npm publish <tarball> --provenance` in another, with `RELEASE_MODE=true` set so the `prepublishOnly` guard passes.
+The repository's `.github/workflows/publish-integrations.yml` publishes this package with provenance when you push an `n8n-v<version>` tag. [PUBLISHING.md](../../PUBLISHING.md#integrations) has the one-time npm setup (the first version needs a short-lived token, then trusted publishing).
 
 ### Release a version
 

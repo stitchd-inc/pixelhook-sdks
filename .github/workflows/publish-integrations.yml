@@ -1,0 +1,266 @@
+name: Publish integrations
+
+# Publishes the integrations to npm and PyPI with trusted publishing (OIDC):
+#   n8n-nodes-pixelhook            (npm)   tag n8n-v<version>
+#   @pixelhook/ai-sdk              (npm)   tag ai-sdk-v<version>
+#   langchain-pixelhook            (PyPI)  tag langchain-pixelhook-v<version>
+#   llama-index-readers-pixelhook  (PyPI)  tag llama-index-readers-pixelhook-v<version>
+#
+# Release by pushing a tag whose version matches the package version, for example:
+#   git tag n8n-v0.2.0 && git push origin n8n-v0.2.0
+# Or run the workflow by hand (Actions > Publish integrations > Run workflow) and
+# pick the package; it publishes the version in package.json / pyproject.toml.
+#
+# A version that is already on the registry is skipped, not re-published.
+# The Zapier app is not published here: it is pushed to Zapier with the Zapier CLI
+# (see integrations/zapier/README.md).
+#
+# One-time setup per package (see PUBLISHING.md):
+#   npm:  the package must exist before it can have a trusted publisher. Publish its
+#         first version with a short-lived granular token saved as the NPM_TOKEN
+#         repository secret, then delete the secret. Then package settings >
+#         Trusted publishing > GitHub Actions, workflow "publish-integrations.yml",
+#         environment "npm".
+#   PyPI: add a (pending) GitHub trusted publisher for the project name,
+#         workflow "publish-integrations.yml", environment "pypi". No token needed,
+#         also for the first version.
+
+on:
+  push:
+    tags:
+      - "n8n-v*"
+      - "ai-sdk-v*"
+      - "langchain-pixelhook-v*"
+      - "llama-index-readers-pixelhook-v*"
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Which integration to publish
+        type: choice
+        options:
+          - n8n
+          - ai-sdk
+          - langchain-pixelhook
+          - llama-index-readers-pixelhook
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-integrations-${{ github.ref }}-${{ inputs.package }}
+  cancel-in-progress: false
+
+jobs:
+  select:
+    name: Select the package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      package: ${{ steps.select.outputs.package }}
+      registry: ${{ steps.select.outputs.registry }}
+      dir: ${{ steps.select.outputs.dir }}
+      tag_version: ${{ steps.select.outputs.tag_version }}
+    steps:
+      - id: select
+        env:
+          INPUT_PACKAGE: ${{ inputs.package }}
+        run: |
+          package=""
+          tag_version=""
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+            # Longest prefixes first.
+            for p in llama-index-readers-pixelhook langchain-pixelhook ai-sdk n8n; do
+              if [[ "$tag" == "$p-v"* ]]; then
+                package="$p"
+                tag_version="${tag#"$p"-v}"
+                break
+              fi
+            done
+          else
+            package="$INPUT_PACKAGE"
+          fi
+          case "$package" in
+            n8n|ai-sdk) registry=npm ;;
+            langchain-pixelhook|llama-index-readers-pixelhook) registry=pypi ;;
+            *) echo "::error::Unknown package for ref $GITHUB_REF"; exit 1 ;;
+          esac
+          {
+            echo "package=$package"
+            echo "registry=$registry"
+            echo "dir=integrations/$package"
+            echo "tag_version=$tag_version"
+          } >> "$GITHUB_OUTPUT"
+
+  npm-build:
+    name: Build and test ${{ needs.select.outputs.package }}
+    needs: select
+    if: needs.select.outputs.registry == 'npm'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # No id-token here: dependencies and build tooling run in this job, never next to the
+    # publishing credential.
+    permissions:
+      contents: read
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+      published: ${{ steps.version.outputs.published }}
+      tarball: ${{ steps.pack.outputs.tarball }}
+    defaults:
+      run:
+        working-directory: ${{ needs.select.outputs.dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: ${{ needs.select.outputs.dir }}/package-lock.json
+      - name: Read version
+        id: version
+        env:
+          TAG_VERSION: ${{ needs.select.outputs.tag_version }}
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if [[ -n "$TAG_VERSION" && "$TAG_VERSION" != "$version" ]]; then
+            echo "::error::Tag version $TAG_VERSION does not match package.json version $version"
+            exit 1
+          fi
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "::notice::$name@$version is already on npm; skipping"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.version.outputs.published == 'false'
+        run: npm ci --ignore-scripts
+      - if: steps.version.outputs.published == 'false'
+        run: npm test
+      - if: steps.version.outputs.published == 'false'
+        run: npm run lint
+      - if: steps.version.outputs.published == 'false'
+        run: npm run format:check --if-present
+      - if: steps.version.outputs.published == 'false'
+        run: npm run typecheck --if-present
+      - if: steps.version.outputs.published == 'false'
+        run: npm run build
+      # --ignore-scripts: the checks above replace prepublishOnly (which for n8n only blocks
+      # publishing outside `n8n-node release`).
+      - if: steps.version.outputs.published == 'false'
+        id: pack
+        run: |
+          tarball=$(npm pack --ignore-scripts --json | node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(0, 'utf8'))[0].filename)")
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+      - if: steps.version.outputs.published == 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-dist
+          path: ${{ needs.select.outputs.dir }}/${{ steps.pack.outputs.tarball }}
+          if-no-files-found: error
+
+  npm-publish:
+    name: Publish ${{ needs.npm-build.outputs.name }} to npm
+    needs: npm-build
+    if: needs.npm-build.outputs.published == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      id-token: write # trusted publishing + provenance
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      # Trusted publishing needs npm 11.5.1 or later. Pinned, and without install scripts.
+      - run: npm install -g --ignore-scripts npm@11.21.3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-dist
+          path: dist/
+      # Publishes the tarball built and tested above; no source checkout, no dependencies.
+      # n8n accepts only community nodes published with provenance.
+      - run: npm publish "./dist/${{ needs.npm-build.outputs.tarball }}" --access public --provenance --ignore-scripts
+        env:
+          # Only for a package's first publish (see the setup notes above). Leave the secret
+          # unset afterwards: trusted publishing needs no token.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  pypi-build:
+    name: Build ${{ needs.select.outputs.package }} for PyPI
+    needs: select
+    if: needs.select.outputs.registry == 'pypi'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      published: ${{ steps.version.outputs.published }}
+    defaults:
+      run:
+        working-directory: ${{ needs.select.outputs.dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Read version
+        id: version
+        env:
+          PACKAGE: ${{ needs.select.outputs.package }}
+          TAG_VERSION: ${{ needs.select.outputs.tag_version }}
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          if [[ -n "$TAG_VERSION" && "$TAG_VERSION" != "$version" ]]; then
+            echo "::error::Tag version $TAG_VERSION does not match pyproject.toml version $version"
+            exit 1
+          fi
+          status=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/$PACKAGE/$version/json")
+          if [[ "$status" == "200" ]]; then
+            echo "::notice::$PACKAGE $version is already on PyPI; skipping"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+      # Tested against the SDK from PyPI: the version users will install.
+      - if: steps.version.outputs.published == 'false'
+        run: python -m pip install . pytest ruff build twine
+      - if: steps.version.outputs.published == 'false'
+        run: ruff check .
+      - if: steps.version.outputs.published == 'false'
+        run: python -m pytest -q
+      - if: steps.version.outputs.published == 'false'
+        run: |
+          python -m build
+          python -m twine check dist/*
+      - if: steps.version.outputs.published == 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pypi-dist
+          path: ${{ needs.select.outputs.dir }}/dist/
+          if-no-files-found: error
+
+  pypi-publish:
+    name: Publish ${{ needs.select.outputs.package }} to PyPI
+    needs: [select, pypi-build]
+    if: needs.pypi-build.outputs.published == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/${{ needs.select.outputs.package }}/
+    permissions:
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pypi-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

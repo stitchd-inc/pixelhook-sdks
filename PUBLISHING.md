@@ -1,4 +1,4 @@
-# Publishing the SDKs
+# Publishing the SDKs and integrations
 
 The workflow `.github/workflows/publish-sdks.yml` publishes:
 
@@ -73,6 +73,58 @@ If a version is already on the registry, the workflow skips that package. It doe
   2. Builds the wheel and the source distribution.
   3. Checks them with `twine check`.
   4. Uploads them in a separate job. That job has `id-token: write` and is the only job that has it.
+
+---
+
+## Integrations
+
+The workflow `.github/workflows/publish-integrations.yml` publishes the integrations with trusted publishing, in the same way as the SDKs: a build job without `id-token` tests and packs the package, and a separate job publishes it.
+
+| Package | Folder | Registry | Tag |
+| --- | --- | --- | --- |
+| `n8n-nodes-pixelhook` | `integrations/n8n` | npm (with provenance, which n8n requires) | `n8n-v<version>` |
+| `@pixelhook/ai-sdk` | `integrations/ai-sdk` | npm | `ai-sdk-v<version>` |
+| `langchain-pixelhook` | `integrations/langchain-pixelhook` | PyPI | `langchain-pixelhook-v<version>` |
+| `llama-index-readers-pixelhook` | `integrations/llama-index-readers-pixelhook` | PyPI | `llama-index-readers-pixelhook-v<version>` |
+
+The Zapier app is not on a registry: push it with the Zapier CLI (see [`integrations/zapier/README.md`](integrations/zapier/README.md)). The GitHub Action is released from [`stitchd-inc/pixelhook-action`](https://github.com/stitchd-inc/pixelhook-action).
+
+### One-time setup per package
+
+**npm (`n8n-nodes-pixelhook`, `@pixelhook/ai-sdk`).** npm adds a trusted publisher only to a package that exists, so the first version needs a token:
+
+1. Create a short-lived granular access token on npmjs.com that can publish the package (for `@pixelhook/ai-sdk`, the `@pixelhook` scope).
+2. Save it as the `NPM_TOKEN` repository secret (**Settings** > **Secrets and variables** > **Actions**).
+3. Push the package's tag (or run the workflow by hand) to publish the first version.
+4. Delete the `NPM_TOKEN` secret and revoke the token.
+5. On the package page, open **Settings** > **Trusted Publisher**, select **GitHub Actions** and enter: organization `stitchd-inc`, repository `pixelhook-sdks`, workflow filename `publish-integrations.yml`, environment `npm`. Save.
+
+Later versions need no token.
+
+**PyPI (`langchain-pixelhook`, `llama-index-readers-pixelhook`).** PyPI can trust a publisher before the project exists, so no token is needed:
+
+1. Sign in to pypi.org and open **Your account** > **Publishing**.
+2. Add a pending GitHub publisher: PyPI project name (for example `langchain-pixelhook`), owner `stitchd-inc`, repository `pixelhook-sdks`, workflow `publish-integrations.yml`, environment `pypi`.
+3. Push the package's tag. The first upload creates the project.
+
+### Release a version
+
+1. Set the version:
+   - n8n: `version` in `package.json` and `package-lock.json`, and `PACKAGE_VERSION` in `nodes/Pixelhook/GenericFunctions.ts` (a test fails if they differ).
+   - ai-sdk: `version` in `package.json` and `package-lock.json`.
+   - langchain-pixelhook: `version` in `pyproject.toml` and `__version__` in `langchain_pixelhook/__init__.py`.
+   - llama-index-readers-pixelhook: `version` in `pyproject.toml`.
+2. Add a section to the package's `CHANGELOG.md`.
+3. Merge the change to `main`.
+4. Push the tag, for example:
+
+```bash
+git tag n8n-v0.2.0 && git push origin n8n-v0.2.0
+```
+
+You can also start the workflow manually: **Actions** > **Publish integrations** > **Run workflow**, and select the package. A manual run publishes the version that is in the files on the branch you select. A version that is already on the registry is skipped.
+
+The Python integrations depend on the `pixelhook` SDK from PyPI, and the release build tests them against it. Publish the SDK version they need first.
 
 ---
 
