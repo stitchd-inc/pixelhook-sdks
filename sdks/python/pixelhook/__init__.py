@@ -960,6 +960,8 @@ class PixelhookClient:
         +1 credit when stealth was used (``"auto"``: only when a challenge was met); a capture that
         stays blocked is free. It never solves CAPTCHAs. ``diagnostics["stealth"]`` reports
         ``used``, ``challengeSeen``, ``challengeCleared`` and ``attempts``.
+        Stealth acts only on ``url`` captures: a raw ``html`` capture runs without it and is
+        not charged for it.
 
         Managed proxy: ``proxy_mode="always"`` loads the page through Pixelhook's managed
         residential proxy (Pro plan and up), exiting in ``proxy_country``
