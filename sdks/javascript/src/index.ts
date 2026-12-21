@@ -310,8 +310,8 @@ export interface CaptureRenderOptions {
    * like a person while a challenge page runs (up to 15 s), then retries once in a fresh browser
    * context; `always` also pauses and moves the mouse on every page. +1 credit when stealth was used
    * (`auto`: only when a challenge was met); a capture that stays blocked is free. Never solves
-   * CAPTCHAs. `diagnostics.stealth` reports what happened. Default `off`. Acts only on `url`
-   * captures: a raw `html` capture runs without stealth and is not charged for it.
+   * CAPTCHAs. `diagnostics.stealth` reports what happened. Default `off`. Needs `url`: a raw
+   * `html` capture that sets it is refused with `VALIDATION_ERROR`.
    */
   stealth?: StealthMode;
 
