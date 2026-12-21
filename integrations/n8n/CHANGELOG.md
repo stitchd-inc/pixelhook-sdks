@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Capture > Create: the Stealth option's description and the README say stealth needs the URL
+  source. The API refuses `auto` or `always` on an HTML capture with `VALIDATION_ERROR`.
+
 ## 0.2.0
 
 - Capture > Create: new options **Stealth** (`off`, `auto`, `always`; paid plans, 1 extra credit when used), **Proxy Mode** (`always` loads the page through Pixelhook's managed residential proxy; Pro plan and up) and **Proxy Country** (the proxy's exit country).

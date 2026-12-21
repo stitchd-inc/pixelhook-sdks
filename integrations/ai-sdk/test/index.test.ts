@@ -223,7 +223,7 @@ describe("extractMarkdown", () => {
     const { client } = fakeClient({
       "https://a.test/e": makeRecord("https://a.test/e", {
         extractedJson: null,
-        finalUrl: undefined,
+        finalUrl: null,
       }),
     });
     const out = await run(pixelhookTools({ client }).extractMarkdown, { url: "https://a.test/e" });
@@ -260,7 +260,13 @@ describe("extractMarkdown", () => {
       "https://a.test/guarded": makeRecord("https://a.test/guarded", {
         diagnostics: {
           summary,
-          stealth: { mode: "auto", used: true, challengeSeen: true, challengeCleared: true },
+          stealth: {
+            mode: "auto",
+            used: true,
+            challengeSeen: true,
+            challengeCleared: true,
+            attempts: 1,
+          },
           network: { route: "proxy", country: "de", proxyBytes: 1_258_291, capped: false },
           warnings: [],
           challengeDetected: false,

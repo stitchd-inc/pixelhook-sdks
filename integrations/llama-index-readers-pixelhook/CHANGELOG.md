@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Needs `pixelhook` 3.2.1 or later. 3.2.1 changes only documentation.
+
 ## 0.2.0
 
 - Needs `pixelhook` 3.2.0 or later, for the new capture options.

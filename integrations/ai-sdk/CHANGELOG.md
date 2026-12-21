@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Needs `@pixelhook/sdk` 3.2.1 or later (was `^3.1.1`). 3.2.1 changes only documentation.
+
 ## 0.2.0
 
 - The tool outputs have `diagnosticsSummary` when the capture has something to report: one line

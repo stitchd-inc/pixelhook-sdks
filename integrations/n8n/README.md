@@ -58,7 +58,7 @@ The node sends the key as `Authorization: Bearer <key>` and identifies itself wi
 - **Wait for Completion** (default on): the node polls the capture every 1 to 5 seconds until it finishes or **Timeout (Seconds)** passes (default 120).
 - **Download File** (default on): puts the image into a binary field. If you chose no image format, the node downloads the PDF, or else the video. **Put Output File in Field** sets the field name (default `data`).
 - **Options**: Block Ads and Banners, Color Scheme, Preset, Proxy Mode, Proxy Country, Stealth, Wait for Selector, Idempotency Key, and **Additional Options (JSON)**.
-  - **Stealth** (`off`, `auto` or `always`): for bot-protected sites, on paid plans. `auto` acts like a person only when the page is a bot challenge; `always` does it on every page. It costs 1 extra credit when stealth was used and never solves CAPTCHAs.
+  - **Stealth** (`off`, `auto` or `always`): for bot-protected sites, on paid plans. `auto` acts like a person only when the page is a bot challenge; `always` does it on every page. It costs 1 extra credit when stealth was used and never solves CAPTCHAs. Stealth needs the URL source: the API refuses `auto` or `always` on an HTML capture.
   - **Proxy Mode** `always`: loads the page through Pixelhook's managed residential proxy (Pro plan and up). It adds 5 credits for the first 5 MB through the proxy, then 2 per further MB, at most 75. It cannot be combined with your own `proxy`.
   - **Proxy Country**: the proxy's exit country (default `us`). It needs Proxy Mode `always`. The page also gets that country's locale, time zone and location unless you set them.
 
