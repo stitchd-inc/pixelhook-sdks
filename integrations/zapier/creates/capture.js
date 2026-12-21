@@ -94,7 +94,7 @@ module.exports = {
         key: 'url',
         label: 'URL',
         required: false,
-        helpText: 'The page to capture, for example https://example.com. Enter a URL or HTML.',
+        helpText: 'The page to capture, for example `https://example.com`. Enter a URL or HTML.',
       },
       {
         key: 'html',
