@@ -116,6 +116,9 @@ const captureCreate: Handler = async function (i) {
 			blockAdsAndBanners: options.blockAdsAndBanners as boolean | undefined,
 			colorScheme: options.colorScheme as string | undefined,
 			preset: options.preset as string | undefined,
+			stealth: options.stealth as string | undefined,
+			proxyMode: options.proxyMode as string | undefined,
+			proxyCountry: options.proxyCountry as string | undefined,
 			additional,
 		});
 	} catch (error) {
@@ -247,6 +250,7 @@ const markdownExtract: Handler = async function (i) {
 		title: capture.pageTitle ?? null,
 		finalUrl: capture.finalUrl ?? capture.targetUrl ?? null,
 		creditsCharged: capture.creditsCharged,
+		diagnosticsSummary: (capture.diagnostics as IDataObject | undefined)?.summary ?? null,
 	});
 };
 

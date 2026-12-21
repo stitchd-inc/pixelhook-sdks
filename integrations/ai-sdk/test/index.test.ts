@@ -254,6 +254,51 @@ describe("extractMarkdown", () => {
     });
   });
 
+  it("passes stealth and managed proxy options and returns the diagnostics summary", async () => {
+    const summary = "stealth (auto): used, challenge cleared; proxy (de): 1.2 MB";
+    const { client, capture } = fakeClient({
+      "https://a.test/guarded": makeRecord("https://a.test/guarded", {
+        diagnostics: {
+          summary,
+          stealth: { mode: "auto", used: true, challengeSeen: true, challengeCleared: true },
+          network: { route: "proxy", country: "de", proxyBytes: 1_258_291, capped: false },
+          warnings: [],
+          challengeDetected: false,
+        },
+      }),
+    });
+    // Typed as SDK options from @pixelhook/sdk 3.2.0; the cast keeps this test valid with 3.1.
+    const captureOptions = {
+      stealth: "auto",
+      proxyMode: "always",
+      proxyCountry: "de",
+    } as Record<string, unknown>;
+    const tools = pixelhookTools({ client, captureOptions });
+    const out = await run(tools.extractMarkdown, { url: "https://a.test/guarded" });
+    expect(out.diagnosticsSummary).toBe(summary);
+    expect(capture).toHaveBeenCalledWith({
+      stealth: "auto",
+      proxyMode: "always",
+      proxyCountry: "de",
+      url: "https://a.test/guarded",
+      formats: ["markdown"],
+    });
+    const pdf = await run(tools.capturePdf, { url: "https://a.test/guarded" });
+    expect(pdf.diagnosticsSummary).toBe(summary);
+  });
+
+  it("leaves out an empty diagnostics summary", async () => {
+    const { client } = fakeClient({
+      "https://a.test/plain": makeRecord("https://a.test/plain", {
+        diagnostics: { summary: null, stealth: null, network: null, warnings: [] },
+      }),
+    });
+    const out = await run(pixelhookTools({ client }).extractMarkdown, {
+      url: "https://a.test/plain",
+    });
+    expect(out).not.toHaveProperty("diagnosticsSummary");
+  });
+
   it("rejects with the capture's error code", async () => {
     const { client } = fakeClient({ "https://a.test/bad": failure() });
     const promise = run(pixelhookTools({ client }).extractMarkdown, { url: "https://a.test/bad" });

@@ -88,6 +88,16 @@ def page_content(record: Mapping[str, Any], content_format: str) -> str:
     return value if isinstance(value, str) else ""
 
 
+def diagnostics_summary(record: Mapping[str, Any]) -> Optional[str]:
+    """The capture's ``diagnostics.summary``: one line about what stealth and the managed proxy
+    did, or that the final page was a bot challenge. ``None`` when there is nothing to report."""
+    diagnostics = record.get("diagnostics")
+    if not isinstance(diagnostics, Mapping):
+        return None
+    summary = diagnostics.get("summary")
+    return summary if isinstance(summary, str) and summary else None
+
+
 def record_metadata(record: Mapping[str, Any], url: str) -> dict[str, Any]:
     """Document metadata for a capture record. Keys whose value is unknown are left out, because
     several vector stores refuse ``None`` metadata values."""
@@ -103,6 +113,7 @@ def record_metadata(record: Mapping[str, Any], url: str) -> dict[str, Any]:
         "target_url": record.get("targetUrl") or url,
         "http_status": http_status,
         "credits_charged": record.get("creditsCharged"),
+        "diagnostics_summary": diagnostics_summary(record),
     }
     return {k: v for k, v in metadata.items() if v is not None}
 

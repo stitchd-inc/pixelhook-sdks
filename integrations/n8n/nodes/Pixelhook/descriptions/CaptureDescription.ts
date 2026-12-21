@@ -1,5 +1,11 @@
 import type { INodeProperties } from 'n8n-workflow';
-import { additionalJsonOption, binaryPropertyField, DEVICE_PROFILES, waitFields } from './shared';
+import {
+	additionalJsonOption,
+	binaryPropertyField,
+	DEVICE_PROFILES,
+	PROXY_COUNTRIES,
+	waitFields,
+} from './shared';
 
 const show = (operation: string[]) => ({ resource: ['capture'], operation });
 
@@ -191,6 +197,56 @@ export const captureFields: INodeProperties[] = [
 				description: 'The ID or name of a capture preset. Options set here override the preset.',
 			},
 			{
+				displayName: 'Proxy Country',
+				name: 'proxyCountry',
+				type: 'options',
+				options: PROXY_COUNTRIES,
+				default: 'us',
+				description:
+					'The country the managed proxy exits in. Needs Proxy Mode "Always". The page also gets that country\'s locale, time zone and location unless you set them.',
+			},
+			{
+				displayName: 'Proxy Mode',
+				name: 'proxyMode',
+				type: 'options',
+				options: [
+					{
+						name: 'Always',
+						value: 'always',
+						description:
+							"Load the page through Pixelhook's managed residential proxy (Pro plan and up). Adds 5 credits for the first 5 MB, then 2 per further MB, at most 75.",
+					},
+					{
+						name: 'Direct',
+						value: 'direct',
+						description: "Load the page from Pixelhook's servers",
+					},
+				],
+				default: 'always',
+				description: 'How the browser reaches the page. Cannot be combined with your own "proxy".',
+			},
+			{
+				displayName: 'Stealth',
+				name: 'stealth',
+				type: 'options',
+				options: [
+					{
+						name: 'Always',
+						value: 'always',
+						description: 'Act like a person (pauses, mouse movement) on every page',
+					},
+					{
+						name: 'Auto',
+						value: 'auto',
+						description: 'Act like a person only when the page is a bot challenge',
+					},
+					{ name: 'Off', value: 'off' },
+				],
+				default: 'auto',
+				description:
+					'Stealth mode for bot-protected sites (paid plans). Costs 1 extra credit when stealth was used. It never solves CAPTCHAs.',
+			},
+			{
 				displayName: 'Wait for Selector',
 				name: 'waitForSelector',
 				type: 'string',
@@ -260,8 +316,6 @@ export const captureFields: INodeProperties[] = [
 					{ name: 'Blocked', value: 'blocked' },
 					{ name: 'Completed', value: 'completed' },
 					{ name: 'Failed', value: 'failed' },
-					{ name: 'Queued', value: 'queued' },
-					{ name: 'Running', value: 'running' },
 				],
 				default: 'completed',
 			},

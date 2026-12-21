@@ -18,7 +18,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-__version__ = "3.1.1"
+__version__ = "3.2.0"
 _CLIENT_ID = f"pixelhook-python/{__version__}"
 _DEFAULT_BASE_URL = "https://pixelhook.dev"
 
@@ -78,6 +78,9 @@ ARTIFACT_KINDS = ("pdf", "video", "html", "mhtml")
 #:   ``WAIT_FOR_FUNCTION_TIMEOUT``, ``CLICK_SELECTOR_NOT_FOUND``, ``HOVER_SELECTOR_NOT_FOUND``: a
 #:   wait or click failed; with ``best_attempt=True`` they become ``diagnostics.warnings`` entries.
 #: * ``PROXY_INVALID`` (bad or non-public proxy server) and ``PROXY_CONNECTION_FAILED``.
+#: * ``PROXY_UNAVAILABLE`` (the managed proxy could not serve the capture; 0 credits) and
+#:   ``PROXY_BUDGET_EXCEEDED`` (more than 40 MB through the managed proxy), with
+#:   ``proxy_mode="always"``.
 CAPTURE_ERROR_CODES = (
     "TARGET_HTTP_ERROR",
     "SELECTOR_MISSING",
@@ -92,6 +95,42 @@ CAPTURE_ERROR_CODES = (
     "HOVER_SELECTOR_NOT_FOUND",
     "PROXY_INVALID",
     "PROXY_CONNECTION_FAILED",
+    "PROXY_UNAVAILABLE",
+    "PROXY_BUDGET_EXCEEDED",
+)
+
+#: Countries the managed proxy can exit in (``proxy_country``). ``capabilities()["managedProxy"]``
+#: has the live list and whether the proxy is available.
+MANAGED_PROXY_COUNTRIES = (
+    "us",
+    "ca",
+    "mx",
+    "br",
+    "ar",
+    "gb",
+    "ie",
+    "fr",
+    "de",
+    "nl",
+    "be",
+    "ch",
+    "at",
+    "es",
+    "pt",
+    "it",
+    "se",
+    "no",
+    "dk",
+    "fi",
+    "pl",
+    "au",
+    "nz",
+    "jp",
+    "kr",
+    "in",
+    "sg",
+    "ae",
+    "za",
 )
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -558,6 +597,9 @@ _BATCH_EXTRA_OPTIONS = {
     "accept_language": "acceptLanguage",
     "http_auth": "httpAuth",
     "proxy": "proxy",
+    "stealth": "stealth",
+    "proxy_mode": "proxyMode",
+    "proxy_country": "proxyCountry",
     "full_page_scroll_delay_ms": "fullPageScrollDelayMs",
     "full_page_scroll_step_px": "fullPageScrollStepPx",
     "full_page_max_height": "fullPageMaxHeight",
@@ -874,6 +916,9 @@ class PixelhookClient:
         accept_language: str | None = None,
         http_auth: dict[str, str] | None = None,
         proxy: dict[str, str] | None = None,
+        stealth: str | None = None,
+        proxy_mode: str | None = None,
+        proxy_country: str | None = None,
         full_page_scroll_delay_ms: int | None = None,
         full_page_scroll_step_px: int | None = None,
         full_page_max_height: int | None = None,
@@ -908,6 +953,27 @@ class PixelhookClient:
         ``accept_language``, ``http_auth`` (``{"username", "password"}``) and ``proxy``
         (``{"server", "username", "password"}``; must resolve to a public IP). Credentials in
         ``headers``, ``http_auth`` and ``proxy`` are never stored or echoed.
+
+        Bot-protected sites: ``stealth`` (paid plans; ``PLAN_UPGRADE_REQUIRED`` on Free).
+        ``"auto"`` acts like a person while a challenge page runs (up to 15 s), then retries once
+        in a fresh browser context; ``"always"`` also pauses and moves the mouse on every page.
+        +1 credit when stealth was used (``"auto"``: only when a challenge was met); a capture that
+        stays blocked is free. It never solves CAPTCHAs. ``diagnostics["stealth"]`` reports
+        ``used``, ``challengeSeen``, ``challengeCleared`` and ``attempts``.
+
+        Managed proxy: ``proxy_mode="always"`` loads the page through Pixelhook's managed
+        residential proxy (Pro plan and up), exiting in ``proxy_country``
+        (:data:`MANAGED_PROXY_COUNTRIES`, default ``"us"``). The capture gets that country's
+        locale, time zone and geolocation unless you set them. It adds 5 credits for the first
+        5 MB through the proxy, then 2 per further started MB (at most 75 more), billed by
+        ``diagnostics["network"]["proxyBytes"]``. A proxy outage fails as the free
+        ``PROXY_UNAVAILABLE``; unpaid proxy traffic is limited per organization
+        (``429 PROXY_RATE_LIMITED``). It cannot be combined with ``proxy``. With your own
+        ``proxy``, set ``locale`` and ``timezone`` to match where it exits.
+
+        The finished record's ``diagnostics`` holds ``summary`` (one line, for example
+        ``"stealth (auto): used, challenge cleared after retry; proxy (us): 1.2 MB"``),
+        ``stealth``, ``network`` (managed proxy only), ``warnings`` and ``challengeDetected``.
 
         Full page: ``full_page_scroll_delay_ms`` (0-3000), ``full_page_scroll_step_px``
         (100-5000) and ``full_page_max_height`` (320-20000).
@@ -1006,6 +1072,9 @@ class PixelhookClient:
             "acceptLanguage": accept_language,
             "httpAuth": http_auth,
             "proxy": proxy,
+            "stealth": stealth,
+            "proxyMode": proxy_mode,
+            "proxyCountry": proxy_country,
             "fullPageScrollDelayMs": full_page_scroll_delay_ms,
             "fullPageScrollStepPx": full_page_scroll_step_px,
             "fullPageMaxHeight": full_page_max_height,
@@ -1098,6 +1167,8 @@ class PixelhookClient:
         return self._submit_job("/api/v1/captures/batch", payload, idempotency_key)
 
     def get_batch(self, batch_id: str) -> dict[str, Any]:
+        """``{"batch": ...}``: the batch's ``status`` (``"queued"``, ``"running"``, ``"completed"``,
+        or ``"failed"`` when every page failed) and its ``items``."""
         return self._request(f"/api/v1/captures/batch/{_quote(batch_id)}", "GET")
 
     def list_captures(
@@ -1127,7 +1198,9 @@ class PixelhookClient:
 
     def get_capture(self, capture_id: str) -> dict[str, Any]:
         """``{"capture": ...}``: the job status while queued or running, then the stored record.
-        Zero-retention dashboard captures also carry ``result`` once."""
+        The record's ``diagnostics`` tells what happened (``summary``, ``stealth``, ``network``,
+        ``warnings``, ``challengeDetected``); prefer it to ``diagnosticsJson``, whose fields can
+        change. Zero-retention dashboard captures also carry ``result`` once."""
         return self._request(f"/api/v1/captures/{_quote(capture_id)}", "GET")
 
     def download_artifact(self, capture_id: str, kind: str | None = None) -> bytes:
@@ -1304,10 +1377,19 @@ class PixelhookClient:
 
         ``payload["captureOptions"]`` sets more capture options for every page, with their
         camelCase API names (``waitForSelector``, ``failOn4xx``, ``hideSelectors``, ``watermark``,
-        ``videoDurationMs``, ``scrollVideo``, ...); ``None`` clears one. An interactive flow
+        ``locale``, ``timezone``, ``geolocation``, ``stealth``, ``proxyMode``, ``proxyCountry``,
+        ``videoDurationMs``, ``scrollVideo``, ...); ``None`` clears one. The managed proxy
+        (``proxyMode: "always"``) needs the Pro plan and is not available for ``audit`` and
+        ``comparison`` flows; ``locale``, ``timezone`` and ``geolocation`` replace the proxy
+        country's defaults. An interactive flow
         captures its formats from the final page, and its ``video`` records the whole run, billed
         by its recorded length: it refuses ``videoDurationMs`` and ``scrollVideo`` with
         ``400 VALIDATION_ERROR``.
+
+        ``daily`` and ``weekly`` schedules can run at a local time: set
+        ``payload["scheduleTimeOfDay"]`` (``"09:30"``, 24-hour) and
+        ``payload["scheduleTimezone"]`` (an IANA name such as ``"America/New_York"``) together;
+        ``None`` runs every 24 hours / 7 days from the first run.
 
         Flow runs upload to the project's storage destination (Project Settings), if it has one.
         """
@@ -1593,4 +1675,6 @@ class PixelhookClient:
         return self._request("/api/v1/captures/translate", "POST", {"instruction": instruction})
 
     def capabilities(self) -> dict[str, Any]:
+        """Live capability metadata (no API key needed), including ``stealth`` (modes, credits,
+        plans) and ``managedProxy`` (``available`` and ``countries``)."""
         return self._request("/api/v1/capabilities", "GET")

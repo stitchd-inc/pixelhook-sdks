@@ -86,6 +86,12 @@ export interface ExtractMarkdownOutput {
   totalChars: number;
   /** Present when the Markdown was cut. */
   note?: string;
+  /**
+   * One line about what stealth and the managed proxy did, or that the final page was a bot
+   * challenge, for example `stealth (auto): used, challenge cleared`. Absent when there is nothing
+   * to report.
+   */
+  diagnosticsSummary?: string;
 }
 
 export interface CaptureFileOutput {
@@ -96,6 +102,8 @@ export interface CaptureFileOutput {
   finalUrl: string;
   /** API path of the stored file. Download it with the API key, or with `client.downloadArtifact()`. */
   artifactPath: string;
+  /** The capture's `diagnostics.summary` (see {@link ExtractMarkdownOutput.diagnosticsSummary}). */
+  diagnosticsSummary?: string;
 }
 
 export interface ScreenshotOutput extends CaptureFileOutput {
@@ -166,6 +174,24 @@ const httpUrl = (description: string) =>
 function finalUrl(record: CaptureRecord, url: string): string {
   const value = record["finalUrl"];
   return typeof value === "string" && value ? value : url;
+}
+
+/** The record's `diagnostics.summary`, when there is something to report. */
+function diagnosticsSummary(record: CaptureRecord): string | undefined {
+  const diagnostics = record["diagnostics"];
+  if (typeof diagnostics !== "object" || diagnostics === null) return undefined;
+  const summary = (diagnostics as { summary?: unknown }).summary;
+  return typeof summary === "string" && summary ? summary : undefined;
+}
+
+/** Adds `diagnosticsSummary` to a tool output when the capture has one. */
+function withDiagnostics<T extends { diagnosticsSummary?: string }>(
+  output: T,
+  record: CaptureRecord,
+): T {
+  const summary = diagnosticsSummary(record);
+  if (summary) output.diagnosticsSummary = summary;
+  return output;
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -247,7 +273,7 @@ export function pixelhookTools(options: PixelhookToolsOptions = {}): PixelhookTo
       if (truncated) {
         output.note = `Truncated: showing the first ${limit} of ${full.length} characters.`;
       }
-      return output;
+      return withDiagnostics(output, record);
     },
   });
 
@@ -284,6 +310,7 @@ export function pixelhookTools(options: PixelhookToolsOptions = {}): PixelhookTo
         fullPage: full,
         mediaType: MEDIA_TYPES[screenshotFormat],
       };
+      withDiagnostics(output, record);
       if (includeImage) {
         const bytes = await client.downloadArtifact(record.id);
         output.image = { base64: bytesToBase64(bytes) };
@@ -315,12 +342,15 @@ export function pixelhookTools(options: PixelhookToolsOptions = {}): PixelhookTo
     }),
     execute: async ({ url }): Promise<CaptureFileOutput> => {
       const record = await capture({ url, formats: ["pdf"] });
-      return {
-        captureId: record.id,
-        title: record.pageTitle ?? null,
-        finalUrl: finalUrl(record, url),
-        artifactPath: artifactPath(record.id, "pdf"),
-      };
+      return withDiagnostics<CaptureFileOutput>(
+        {
+          captureId: record.id,
+          title: record.pageTitle ?? null,
+          finalUrl: finalUrl(record, url),
+          artifactPath: artifactPath(record.id, "pdf"),
+        },
+        record,
+      );
     },
   });
 

@@ -48,11 +48,11 @@ GitHub creates the `npm` and `pypi` environments on the first run. To make each 
 4. Push a tag that has the same version:
 
 ```bash
-git tag js-sdk-v3.1.0 && git push origin js-sdk-v3.1.0
+git tag js-sdk-v3.2.0 && git push origin js-sdk-v3.2.0
 ```
 
 ```bash
-git tag python-sdk-v3.1.0 && git push origin python-sdk-v3.1.0
+git tag python-sdk-v3.2.0 && git push origin python-sdk-v3.2.0
 ```
 
 If the tag version is not the same as the package version, the workflow stops.

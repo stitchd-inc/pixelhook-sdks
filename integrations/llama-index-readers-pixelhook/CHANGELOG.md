@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+
+- Needs `pixelhook` 3.2.0 or later, for the new capture options.
+- `capture_options` takes the SDK's new options: `stealth` (`"off"`, `"auto"`, `"always"`; paid
+  plans) and the managed residential proxy (`proxy_mode="always"`, `proxy_country`; Pro plan and
+  up).
+- Documents have `metadata["diagnostics_summary"]` when the capture has something to report: one
+  line about what stealth and the managed proxy did, or that the final page was a bot challenge.
+
 ## 0.1.0
 
 First release.

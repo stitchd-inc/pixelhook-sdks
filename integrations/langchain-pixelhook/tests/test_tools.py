@@ -5,7 +5,7 @@ import json
 from unittest import mock
 
 import pytest
-from conftest import FakeClient, failure, make_record
+from conftest import DIAGNOSTICS, FakeClient, failure, make_record
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 
@@ -98,6 +98,16 @@ def test_markdown_tool_capture_options() -> None:
     assert client.capture_calls[0]["wait_ms"] == 500
 
 
+def test_markdown_tool_reports_diagnostics_summary() -> None:
+    record = make_record("https://a.test/guarded", diagnostics=DIAGNOSTICS)
+    client = FakeClient({"https://a.test/guarded": record})
+    tool = PixelhookExtractMarkdownTool(client=client, capture_options={"stealth": "auto"})
+    out = tool.invoke({"url": "https://a.test/guarded"})
+
+    assert out.endswith(f"\n[Capture diagnostics: {DIAGNOSTICS['summary']}]")
+    assert client.capture_calls[0]["stealth"] == "auto"
+
+
 def test_tool_rejects_reserved_capture_options() -> None:
     with pytest.raises(ValueError):
         PixelhookExtractMarkdownTool(client=FakeClient(), capture_options={"formats": ["png"]})
@@ -158,6 +168,13 @@ def test_screenshot_tool_output() -> None:
         }
     ]
     assert client.download_calls == []  # no image bytes by default
+
+
+def test_screenshot_tool_reports_diagnostics_summary() -> None:
+    record = make_record("https://a.test/guarded", diagnostics=DIAGNOSTICS)
+    client = FakeClient({"https://a.test/guarded": record})
+    out = PixelhookScreenshotTool(client=client).invoke({"url": "https://a.test/guarded"})
+    assert json.loads(out)["diagnostics_summary"] == DIAGNOSTICS["summary"]
 
 
 def test_screenshot_tool_defaults() -> None:

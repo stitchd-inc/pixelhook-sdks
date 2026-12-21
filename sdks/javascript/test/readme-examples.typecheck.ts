@@ -30,6 +30,22 @@ export async function readmeExamples(apiKey: string, rawBody: string, headers: H
   const typed: CaptureRecord = result;
   const image: Uint8Array = await client.downloadArtifact(result.id);
 
+  // Managed proxy, stealth and diagnostics.
+  const de = await client.capture({
+    url: "https://shop.example.com",
+    formats: ["png"],
+    proxyMode: "always",
+    proxyCountry: "de",
+    stealth: "auto",
+  });
+  const summary: string | null | undefined = de.diagnostics?.summary;
+  const cleared: boolean | undefined = de.diagnostics?.stealth?.challengeCleared;
+  const proxyBytes: number | null | undefined = de.diagnostics?.network?.proxyBytes;
+  const warningsList: string[] | undefined = de.diagnostics?.warnings;
+  const caps = await client.capabilities();
+  const proxyAvailable: boolean | undefined = caps.managedProxy?.available;
+  void [summary, cleared, proxyBytes, warningsList, proxyAvailable];
+
   // Natural-language captures.
   const { config, method, warnings, estimatedCredits } = await client.translateInstruction(
     "full-page dark mode screenshot of https://stripe.com/pricing on an iPhone",
@@ -124,6 +140,16 @@ export async function readmeExamples(apiKey: string, rawBody: string, headers: H
     captureOptions: { waitForSelector: "#cart", hideSelectors: [".chat-widget"] },
   });
   await client.updateFlow(String(alertedFlow.id), { enabled: false });
+  await client.createFlow({
+    projectId: "proj_123",
+    name: "Pricing (DE)",
+    mode: "single_page",
+    startUrl: "https://shop.example.com/pricing",
+    schedule: "daily",
+    scheduleTimeOfDay: "09:30",
+    scheduleTimezone: "America/New_York",
+    captureOptions: { proxyMode: "always", proxyCountry: "de", stealth: "auto" },
+  });
   await client.updateFlow(String(alertedFlow.id), {
     mode: "interactive",
     captureOptions: { videoDurationMs: null, scrollVideo: null },

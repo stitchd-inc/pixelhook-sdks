@@ -16,6 +16,11 @@ const FORMATS = [
 const DEVICE_PROFILES = [
   'desktop', 'desktop_1440p', 'desktop_4k', 'laptop', 'ipad_pro', 'iphone_15_pro', 'pixel_8',
 ];
+// Exit countries of the managed proxy (ISO 3166-1 alpha-2).
+const PROXY_COUNTRIES = [
+  'us', 'ca', 'mx', 'br', 'ar', 'gb', 'ie', 'fr', 'de', 'nl', 'be', 'ch', 'at', 'es', 'pt', 'it',
+  'se', 'no', 'dk', 'fi', 'pl', 'au', 'nz', 'jp', 'kr', 'in', 'sg', 'ae', 'za',
+];
 
 // Zapier can send booleans as strings ("true", "false", "yes", "no").
 const toBool = (value) => value === true || /^(true|yes|1)$/i.test(String(value));
@@ -49,7 +54,10 @@ const perform = async (z, bundle) => {
   if (url) body.url = url;
   else body.html = html;
   if (Object.keys(selectors).length) body.extractSelectors = selectors;
-  for (const key of ['deviceProfile', 'waitForSelector', 'colorScheme', 'preset']) {
+  const textKeys = [
+    'deviceProfile', 'waitForSelector', 'colorScheme', 'preset', 'stealth', 'proxyMode', 'proxyCountry',
+  ];
+  for (const key of textKeys) {
     if (input[key]) body[key] = input[key];
   }
   for (const key of ['fullPage', 'blockAdsAndBanners']) {
@@ -138,6 +146,30 @@ module.exports = {
         label: 'Color Scheme',
         required: false,
         choices: { light: 'Light', dark: 'Dark' },
+      },
+      {
+        key: 'stealth',
+        label: 'Stealth',
+        required: false,
+        choices: { off: 'Off', auto: 'Auto', always: 'Always' },
+        helpText:
+          'For bot-protected sites (paid plans). `auto` acts like a person only when the page is a bot challenge; `always` does it on every page. Costs 1 extra credit when stealth was used. It never solves CAPTCHAs.',
+      },
+      {
+        key: 'proxyMode',
+        label: 'Proxy Mode',
+        required: false,
+        choices: { direct: 'Direct', always: 'Always (managed residential proxy)' },
+        helpText:
+          'Load the page through Pixelhook\'s managed residential proxy (Pro plan and up). Adds credits by the data sent through the proxy: 5 for the first 5 MB, then 2 per further MB, at most 75.',
+      },
+      {
+        key: 'proxyCountry',
+        label: 'Proxy Country',
+        required: false,
+        choices: PROXY_COUNTRIES,
+        helpText:
+          'The country the managed proxy exits in (default `us`). Needs Proxy Mode "always". The page also gets that country\'s locale, time zone and location.',
       },
       {
         key: 'preset',

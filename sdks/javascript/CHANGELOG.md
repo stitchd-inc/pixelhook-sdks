@@ -1,5 +1,31 @@
 # Changelog
 
+## 3.2.0 (2026-12-21)
+
+Types and documentation for the API's stealth mode, managed proxy, capture diagnostics and
+time-of-day flow schedules.
+
+- New capture option `stealth` (`"off"`, `"auto"` or `"always"`; new `StealthMode` type) for
+  sites behind bot protection, on captures, batches, presets and flows. Paid plans only
+  (`403 PLAN_UPGRADE_REQUIRED` on Free); +1 credit when stealth was used.
+- New capture options `proxyMode` (`"direct"` or `"always"`; new `ProxyMode` type) and
+  `proxyCountry` (new `MANAGED_PROXY_COUNTRIES` list and `ManagedProxyCountry` type) load the page
+  through Pixelhook's managed residential proxy (Pro plan and up). New error codes
+  `PROXY_UNAVAILABLE` and `PROXY_BUDGET_EXCEEDED` in `CaptureErrorCode`.
+- `CaptureDiagnostics` adds `summary` (one line), `stealth` (new `StealthDiagnostics` type:
+  `mode`, `used`, `challengeSeen`, `challengeCleared`, `attempts`) and `network` (new
+  `CaptureNetwork` type: `route`, `country`, `proxyBytes`, `capped`).
+- `CaptureRecord` (from `getCapture()`) adds `diagnostics`, `network`, `finalUrl`, `failedStep`
+  and `webhookDelivery`. Read `diagnostics` rather than `diagnosticsJson`, whose fields can change.
+  `CaptureResult` adds `finalUrl`.
+- Flows: `FlowCaptureOptions` accepts `locale`, `timezone`, `geolocation`, `stealth`, `proxyMode`
+  and `proxyCountry`. `CreateFlowOptions` / `UpdateFlowOptions` add `scheduleTimeOfDay` and
+  `scheduleTimezone` to run `daily` and `weekly` flows at a local time.
+- `BatchCaptureResponse.status` can be `"failed"` (every page failed).
+- `JobStatus` adds `queuePosition` and `webhookDelivery` (new `WebhookDelivery` type).
+- `capabilities()` returns the new `Capabilities` type, with `stealth` and `managedProxy`
+  (`available`, `countries`) typed.
+
 ## 3.1.1 (2026-12-20)
 
 No code changes. The package metadata now points to the new repository, `stitchd-inc/pixelhook-sdks`, so npm trusted publishing works for it.
