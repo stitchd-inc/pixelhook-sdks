@@ -23,7 +23,7 @@ Requires Python 3.9+ and `langchain-core` 0.3 or 1.x.
 Get an API key at [pixelhook.dev](https://pixelhook.dev) and set it in the environment:
 
 ```bash
-export PIXELHOOK_API_KEY="ph_live_..."
+export PIXELHOOK_API_KEY="pl_live_..."
 ```
 
 You can also pass `api_key="..."` to the loader or the tools.

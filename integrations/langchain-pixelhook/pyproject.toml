@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "langchain-pixelhook"
-version = "0.2.1"
+version = "0.2.2"
 description = "LangChain integration for Pixelhook: a JavaScript-rendering document loader and agent tools"
 readme = "README.md"
 license = "MIT"

@@ -28,7 +28,7 @@ Requires Node.js 22+, `ai` 7.x and `zod` 3.25.76+ or 4.x.
 Get an API key at [pixelhook.dev](https://pixelhook.dev) and set it in the environment:
 
 ```bash
-export PIXELHOOK_API_KEY="ph_live_..."
+export PIXELHOOK_API_KEY="pl_live_..."
 ```
 
 You can also pass `pixelhookTools({ apiKey: "..." })`.
@@ -95,7 +95,7 @@ To read the tool results in your application, look at the `tool-result` parts in
 
 ```ts
 pixelhookTools({
-  apiKey: "ph_live_...", // default: process.env.PIXELHOOK_API_KEY
+  apiKey: "pl_live_...", // default: process.env.PIXELHOOK_API_KEY
   baseUrl: "https://pixelhook.dev", // default
   client: myPixelhookClient, // use an existing PixelhookClient (apiKey and baseUrl are ignored)
   maxChars: 20_000, // default and upper limit of extractMarkdown's maxChars (min 100)
