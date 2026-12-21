@@ -7,6 +7,7 @@ const {
   idempotencyKey,
   idempotencyField,
   flowIdField,
+  requireFlowId,
   flattenRun,
   runOutputFields,
   runSample,
@@ -18,10 +19,10 @@ const PENDING_NOTE =
 
 const perform = async (z, bundle) => {
   const startedAt = Date.now();
-  const flowId = encodeURIComponent(bundle.inputData.flowId);
+  const flowId = encodeURIComponent(requireFlowId(z, bundle));
   const key = idempotencyKey(bundle, 'flow_run');
   const accepted = await z.request({
-    url: apiUrl(z, bundle, `/api/v1/flows/${flowId}/run`),
+    url: apiUrl(`/api/v1/flows/${flowId}/run`),
     method: 'POST',
     headers: key ? { 'Idempotency-Key': key } : {},
   });
@@ -30,7 +31,7 @@ const perform = async (z, bundle) => {
   const body = await pollUntil(
     async () => {
       const response = await z.request({
-        url: apiUrl(z, bundle, `/api/v1/flows/${flowId}/runs/${runId}`),
+        url: apiUrl(`/api/v1/flows/${flowId}/runs/${runId}`),
       });
       return response.data;
     },

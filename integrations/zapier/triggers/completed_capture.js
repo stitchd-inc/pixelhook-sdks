@@ -2,9 +2,9 @@
 
 const { apiUrl, flattenCapture, captureOutputFields, captureSample } = require('../lib/common');
 
-const perform = async (z, bundle) => {
+const perform = async (z) => {
   const response = await z.request({
-    url: apiUrl(z, bundle, '/api/v1/captures'),
+    url: apiUrl('/api/v1/captures'),
     params: { status: 'completed', limit: 50 },
   });
   return (response.data.captures || []).map(flattenCapture);

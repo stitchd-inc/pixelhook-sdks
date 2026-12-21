@@ -2,8 +2,8 @@
 
 const { apiUrl } = require('../lib/common');
 
-const perform = async (z, bundle) => {
-  const response = await z.request({ url: apiUrl(z, bundle, '/api/v1/flows') });
+const perform = async (z) => {
+  const response = await z.request({ url: apiUrl('/api/v1/flows') });
   return (response.data.flows || []).map((flow) => ({
     id: String(flow.id),
     name: flow.name || `Flow ${flow.id}`,

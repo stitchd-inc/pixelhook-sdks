@@ -10,8 +10,10 @@ const {
 
 const perform = async (z, bundle) => {
   const id = String(bundle.inputData.id || '').trim();
+  // A blank ID would request the list of captures instead of one capture.
+  if (!id) return [];
   const response = await z.request({
-    url: apiUrl(z, bundle, `/api/v1/captures/${encodeURIComponent(id)}`),
+    url: apiUrl(`/api/v1/captures/${encodeURIComponent(id)}`),
     skipThrowForStatus: true,
   });
   if (response.status === 404) return [];
@@ -35,7 +37,9 @@ module.exports = {
         key: 'id',
         label: 'Capture ID',
         required: true,
-        helpText: 'The capture ID, for example `cap_01JFX3K9Q2M7ZP4T8V6N5R2W1A`.',
+        dynamic: 'list_captures.id.name',
+        helpText:
+          'Choose a recent capture, or map the capture ID from an earlier step, for example `cap_01JFX3K9Q2M7ZP4T8V6N5R2W1A`.',
       },
     ],
     sample: captureSample,

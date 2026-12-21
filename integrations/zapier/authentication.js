@@ -1,9 +1,9 @@
 'use strict';
 
-const { apiUrl, DEFAULT_BASE_URL } = require('./lib/common');
+const { apiUrl } = require('./lib/common');
 
-const test = async (z, bundle) => {
-  const response = await z.request({ url: apiUrl(z, bundle, '/api/v1/flows') });
+const test = async (z) => {
+  const response = await z.request({ url: apiUrl('/api/v1/flows') });
   return response.data;
 };
 
@@ -26,14 +26,6 @@ module.exports = {
       required: true,
       helpText:
         'A Pixelhook project key (`pl_live_...`) or agent key (`pl_agent_...`). Create one in the [Pixelhook dashboard](https://pixelhook.dev). The key belongs to one project, and the app works in that project.',
-    },
-    {
-      key: 'baseUrl',
-      label: 'Base URL',
-      type: 'string',
-      required: false,
-      default: DEFAULT_BASE_URL,
-      helpText: `Leave this as ${DEFAULT_BASE_URL} unless you run Pixelhook on your own server. Must start with https://.`,
     },
   ],
 };

@@ -8,14 +8,13 @@ JavaScript).
 
 ## Connect an account
 
-Users connect with two fields:
+Users connect with one field:
 
 | Field    | Required | Notes                                                                                              |
 | -------- | -------- | -------------------------------------------------------------------------------------------------- |
 | API Key  | Yes      | A project key (`pl_live_...`) or agent key (`pl_agent_...`) from the Pixelhook dashboard.            |
-| Base URL | No       | Default `https://pixelhook.dev`. Must use `https://`; plain `http://` works only for `localhost`.    |
 
-A key belongs to one project, so there is no project field. Zapier checks the connection with
+The app always calls `https://pixelhook.dev`. A key belongs to one project, so there is no project field. Zapier checks the connection with
 `GET /api/v1/flows`. The connection label shows the key type and its last 4 characters, for
 example `pl_live_…a1b2`.
 
@@ -73,6 +72,7 @@ Zapier uses to find new items.
 | **New Flow Run**          | Starts when a run of the chosen flow finishes (completed, failed or blocked). Runs in progress are skipped, so each run triggers once, with its result. |
 | **New Flow Alert**        | Starts when an alert rule of the chosen flow fires or recovers. Optional filter: Triggered or Recovered. |
 | List Flows (hidden)       | Fills the flow dropdowns.                                                                               |
+| List Captures (hidden)    | Fills the capture dropdown of Find Capture with the 100 newest captures, without expired ones.          |
 
 The capture list has no diagnostics, so `diagnosticsSummary` is empty in **New Completed Capture**.
 Use **Find Capture** with the capture ID to get it.
@@ -128,14 +128,19 @@ dependency, so `npx zapier-platform ...` works in this folder. You can also inst
 
 ```
 index.js                     app definition (auth, middleware, triggers, creates, searches)
-authentication.js            API key + base URL, connection test
+authentication.js            API key, connection test
 hydrators.js                 downloads capture files for later Zap steps
 lib/common.js                headers, error handling, polling, shared fields and samples
 creates/                     Capture Website, Extract Markdown, Run Flow, Compare Viewports
 searches/capture.js          Find Capture
-triggers/                    New Completed Capture, New Flow Run, New Flow Alert, List Flows
+triggers/                    New Completed Capture, New Flow Run, New Flow Alert, List Flows, List Captures
 test/app.test.js             jest tests
 ```
+
+## Blank fields
+
+The app sets `flags.cleanInputData` to `false`, so Zapier does not remove empty strings, `null` and
+empty lists from `bundle.inputData`. Code in `perform` must treat those values as "not set".
 
 ## Push and publish
 

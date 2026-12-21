@@ -1,12 +1,12 @@
 'use strict';
 
-const { apiUrl, flowIdField } = require('../lib/common');
+const { apiUrl, flowIdField, requireFlowId } = require('../lib/common');
 
 const perform = async (z, bundle) => {
-  const flowId = String(bundle.inputData.flowId);
+  const flowId = requireFlowId(z, bundle);
   const wanted = bundle.inputData.status;
   const response = await z.request({
-    url: apiUrl(z, bundle, `/api/v1/flows/${encodeURIComponent(flowId)}/alerts`),
+    url: apiUrl(`/api/v1/flows/${encodeURIComponent(flowId)}/alerts`),
     params: { limit: 50 },
   });
   return (response.data.alerts || [])

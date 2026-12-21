@@ -3,8 +3,7 @@
 const { version } = require('../package.json');
 
 const CLIENT_ID = `pixelhook-zapier/${version}`;
-const DEFAULT_BASE_URL = 'https://pixelhook.dev';
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const BASE_URL = 'https://pixelhook.dev';
 const TERMINAL = new Set(['completed', 'failed', 'blocked']);
 const IMAGE_FORMATS = ['png', 'jpeg', 'avif', 'webp', 'tiff', 'gif'];
 
@@ -14,35 +13,15 @@ const timing = { budgetMs: 25000, firstDelayMs: 1000, maxDelayMs: 5000 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The API origin from the connection, without a trailing slash. Only https, except localhost. */
-const baseUrl = (z, bundle) => {
-  const raw = String((bundle.authData && bundle.authData.baseUrl) || '').trim() || DEFAULT_BASE_URL;
-  let url;
-  try {
-    url = new URL(raw);
-  } catch (_e) {
-    throw new z.errors.Error(`The Base URL "${raw}" is not a valid URL.`, 'InvalidBaseUrl', 400);
-  }
-  const httpAllowed = url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname);
-  if (url.protocol !== 'https:' && !httpAllowed) {
-    throw new z.errors.Error(
-      `The Base URL must use https:// (plain http:// is allowed only for localhost). Got "${raw}".`,
-      'InvalidBaseUrl',
-      400,
-    );
-  }
-  return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
-};
-
-const apiUrl = (z, bundle, path) => `${baseUrl(z, bundle)}${path}`;
+const apiUrl = (path) => `${BASE_URL}${path}`;
 
 /** beforeRequest: add the API key and client headers to requests for the Pixelhook API. */
 const addHeaders = (request, z, bundle) => {
   request.headers = request.headers || {};
   request.headers['X-Pixelhook-Client'] = CLIENT_ID;
   const key = bundle.authData && bundle.authData.apiKey;
-  // Never send the key to a host other than the configured API.
-  if (key && String(request.url).startsWith(`${baseUrl(z, bundle)}/`)) {
+  // Never send the key to a host other than the Pixelhook API.
+  if (key && String(request.url).startsWith(`${BASE_URL}/`)) {
     request.headers.Authorization = `Bearer ${key}`;
   }
   // Let handleErrors turn 429 into a ThrottledError that keeps the API's message.
@@ -208,6 +187,13 @@ const flowIdField = {
   helpText: 'The Capture Flow, from your Pixelhook project.',
 };
 
+/** The chosen flow's ID. A mapped field can be blank at run time, which would change the API path. */
+const requireFlowId = (z, bundle) => {
+  const id = String(bundle.inputData.flowId || '').trim();
+  if (!id) throw new z.errors.Error('Choose a Capture Flow.', 'InvalidInput', 400);
+  return id;
+};
+
 const PENDING_NOTE =
   'The capture is still running. Zapier gives a step about 30 seconds, so this step returns now. ' +
   'Use the "Find Capture" search with this ID in a later step (for example after a Delay) to get the result.';
@@ -220,7 +206,7 @@ const submitAndWait = async (z, bundle, body) => {
   const startedAt = Date.now();
   const key = idempotencyKey(bundle, 'capture');
   const accepted = await z.request({
-    url: apiUrl(z, bundle, '/api/v1/captures'),
+    url: apiUrl('/api/v1/captures'),
     method: 'POST',
     headers: key ? { 'Idempotency-Key': key } : {},
     body,
@@ -230,7 +216,7 @@ const submitAndWait = async (z, bundle, body) => {
   const capture = await pollUntil(
     async () => {
       const response = await z.request({
-        url: apiUrl(z, bundle, `/api/v1/captures/${encodeURIComponent(id)}`),
+        url: apiUrl(`/api/v1/captures/${encodeURIComponent(id)}`),
       });
       return response.data.capture;
     },
@@ -285,11 +271,9 @@ const runSample = {
 
 module.exports = {
   CLIENT_ID,
-  DEFAULT_BASE_URL,
   IMAGE_FORMATS,
   timing,
   sleep,
-  baseUrl,
   apiUrl,
   addHeaders,
   handleErrors,
@@ -301,6 +285,7 @@ module.exports = {
   captureOutputFields,
   captureSample,
   flowIdField,
+  requireFlowId,
   submitAndWait,
   flattenRun,
   runOutputFields,
