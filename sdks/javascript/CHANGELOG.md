@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.1 (2026-12-21)
+
+Documentation only.
+
+- The `stealth` option doc comment says stealth needs `url`: the API refuses `stealth: "auto"` or
+  `"always"` on a raw `html` capture with `400 VALIDATION_ERROR` on every plan.
+
 ## 3.2.0 (2026-12-21)
 
 Types and documentation for the API's stealth mode, managed proxy, capture diagnostics and

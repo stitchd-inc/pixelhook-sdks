@@ -310,7 +310,8 @@ export interface CaptureRenderOptions {
    * like a person while a challenge page runs (up to 15 s), then retries once in a fresh browser
    * context; `always` also pauses and moves the mouse on every page. +1 credit when stealth was used
    * (`auto`: only when a challenge was met); a capture that stays blocked is free. Never solves
-   * CAPTCHAs. `diagnostics.stealth` reports what happened. Default `off`.
+   * CAPTCHAs. `diagnostics.stealth` reports what happened. Default `off`. Needs `url`: a raw
+   * `html` capture that sets it is refused with `VALIDATION_ERROR`.
    */
   stealth?: StealthMode;
 
@@ -1388,7 +1389,7 @@ export interface PixelhookClientConfig {
 }
 
 /** The SDK version, sent as `User-Agent` / `X-Pixelhook-Client: pixelhook-js/<version>`. */
-export const SDK_VERSION = "3.2.0";
+export const SDK_VERSION = "3.2.1";
 
 const CLIENT_ID = `pixelhook-js/${SDK_VERSION}`;
 const DEFAULT_BASE_URL = "https://pixelhook.dev";

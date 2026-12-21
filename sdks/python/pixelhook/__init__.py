@@ -18,7 +18,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-__version__ = "3.2.0"
+__version__ = "3.2.1"
 _CLIENT_ID = f"pixelhook-python/{__version__}"
 _DEFAULT_BASE_URL = "https://pixelhook.dev"
 
@@ -960,6 +960,8 @@ class PixelhookClient:
         +1 credit when stealth was used (``"auto"``: only when a challenge was met); a capture that
         stays blocked is free. It never solves CAPTCHAs. ``diagnostics["stealth"]`` reports
         ``used``, ``challengeSeen``, ``challengeCleared`` and ``attempts``.
+        Stealth needs ``url``: a raw ``html`` capture that sets it is refused with
+        ``VALIDATION_ERROR``.
 
         Managed proxy: ``proxy_mode="always"`` loads the page through Pixelhook's managed
         residential proxy (Pro plan and up), exiting in ``proxy_country``
