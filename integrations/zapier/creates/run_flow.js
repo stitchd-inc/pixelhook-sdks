@@ -7,6 +7,7 @@ const {
   idempotencyKey,
   idempotencyField,
   flowIdField,
+  requireFlowId,
   flattenRun,
   runOutputFields,
   runSample,
@@ -18,7 +19,7 @@ const PENDING_NOTE =
 
 const perform = async (z, bundle) => {
   const startedAt = Date.now();
-  const flowId = encodeURIComponent(bundle.inputData.flowId);
+  const flowId = encodeURIComponent(requireFlowId(z, bundle));
   const key = idempotencyKey(bundle, 'flow_run');
   const accepted = await z.request({
     url: apiUrl(z, bundle, `/api/v1/flows/${flowId}/run`),

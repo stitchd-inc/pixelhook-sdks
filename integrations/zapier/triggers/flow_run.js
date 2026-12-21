@@ -4,13 +4,14 @@ const {
   apiUrl,
   isTerminal,
   flowIdField,
+  requireFlowId,
   flattenRun,
   runOutputFields,
   runSample,
 } = require('../lib/common');
 
 const perform = async (z, bundle) => {
-  const flowId = String(bundle.inputData.flowId);
+  const flowId = requireFlowId(z, bundle);
   const response = await z.request({
     url: apiUrl(z, bundle, `/api/v1/flows/${encodeURIComponent(flowId)}/runs`),
   });

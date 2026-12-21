@@ -208,6 +208,13 @@ const flowIdField = {
   helpText: 'The Capture Flow, from your Pixelhook project.',
 };
 
+/** The chosen flow's ID. A mapped field can be blank at run time, which would change the API path. */
+const requireFlowId = (z, bundle) => {
+  const id = String(bundle.inputData.flowId || '').trim();
+  if (!id) throw new z.errors.Error('Choose a Capture Flow.', 'InvalidInput', 400);
+  return id;
+};
+
 const PENDING_NOTE =
   'The capture is still running. Zapier gives a step about 30 seconds, so this step returns now. ' +
   'Use the "Find Capture" search with this ID in a later step (for example after a Delay) to get the result.';
@@ -301,6 +308,7 @@ module.exports = {
   captureOutputFields,
   captureSample,
   flowIdField,
+  requireFlowId,
   submitAndWait,
   flattenRun,
   runOutputFields,

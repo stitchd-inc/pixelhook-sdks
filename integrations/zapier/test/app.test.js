@@ -293,6 +293,73 @@ describe('Capture Website', () => {
   });
 });
 
+describe('blank input fields (cleanInputData is off)', () => {
+  test('Capture Website sends only the fields that have a value', async () => {
+    api()
+      .post('/api/v1/captures', { url: 'https://example.com', formats: ['png'] })
+      .reply(202, { id: 'cap_1', status: 'queued' });
+    api()
+      .get('/api/v1/captures/cap_1')
+      .reply(200, { capture: { id: 'cap_1', status: 'completed' } });
+    const result = await appTester(App.creates.capture.operation.perform, {
+      authData,
+      inputData: {
+        url: 'https://example.com',
+        html: '',
+        formats: [],
+        deviceProfile: '',
+        fullPage: null,
+        waitForSelector: null,
+        blockAdsAndBanners: '',
+        colorScheme: '',
+        stealth: null,
+        proxyMode: '',
+        proxyCountry: '',
+        preset: '',
+        extractSelectors: { price: '' },
+        idempotencyKey: '',
+      },
+    });
+    expect(result.id).toBe('cap_1');
+  });
+
+  test('Compare Viewports leaves out blank devices', async () => {
+    api()
+      .post('/api/v1/comparisons', { url: 'https://example.com' })
+      .reply(202, { id: 'cmp_1', status: 'queued' });
+    api()
+      .get('/api/v1/comparisons/cmp_1')
+      .reply(200, { comparison: { id: 'cmp_1', status: 'completed' } });
+    const result = await appTester(App.creates.compare_viewports.operation.perform, {
+      authData,
+      inputData: { url: 'https://example.com', profiles: ['', null], idempotencyKey: null },
+    });
+    expect(result.id).toBe('cmp_1');
+  });
+
+  test.each([
+    ['Run Flow', () => App.creates.run_flow],
+    ['New Flow Run', () => App.triggers.flow_run],
+    ['New Flow Alert', () => App.triggers.flow_alert],
+  ])('%s refuses a blank flow without calling the API', async (_name, get) => {
+    for (const flowId of ['', null, undefined]) {
+      const err = await appTester(get().operation.perform, {
+        authData,
+        inputData: { flowId },
+      }).catch((e) => e);
+      expect(appError(err)).toMatchObject({ code: 'InvalidInput', message: 'Choose a Capture Flow.' });
+    }
+  });
+
+  test('Find Capture finds nothing for a blank ID, without calling the API', async () => {
+    const result = await appTester(App.searches.find_capture.operation.perform, {
+      authData,
+      inputData: { id: '' },
+    });
+    expect(result).toEqual([]);
+  });
+});
+
 describe('Extract Markdown', () => {
   test('returns markdown, title and final URL', async () => {
     api()
@@ -481,6 +548,26 @@ describe('triggers', () => {
       },
     ]);
     expect(Object.keys(items[0]).sort()).toEqual(sampleKeys('flow_alert'));
+  });
+
+  test('List Captures labels captures of any status and leaves out expired ones', async () => {
+    api()
+      .get('/api/v1/captures')
+      .query({ limit: '100' })
+      .reply(200, {
+        captures: [
+          { id: 'cap_c', status: 'running', pageTitle: null, targetUrl: 'https://example.com', expired: false },
+          { id: 'cap_b', status: 'completed', pageTitle: 'Example Domain', expired: false },
+          { id: 'cap_a', status: 'completed', pageTitle: 'Old', expired: true },
+        ],
+        nextCursor: null,
+      });
+    const items = await appTester(App.triggers.list_captures.operation.perform, { authData });
+    expect(items.map((i) => [i.id, i.name])).toEqual([
+      ['cap_c', 'https://example.com (running)'],
+      ['cap_b', 'Example Domain (completed)'],
+    ]);
+    for (const item of items) expect(Object.keys(item).sort()).toEqual(sampleKeys('list_captures'));
   });
 
   test('List Flows returns string ids for the dropdown', async () => {

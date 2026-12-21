@@ -32,7 +32,8 @@ const perform = async (z, bundle) => {
   if (Boolean(url) === Boolean(html)) {
     throw new z.errors.Error('Enter either a URL or HTML, not both.', 'InvalidInput', 400);
   }
-  const formats = [].concat(input.formats || ['png']).filter(Boolean);
+  const chosen = [].concat(input.formats || []).filter(Boolean);
+  const formats = chosen.length ? chosen : ['png'];
   const imageFormats = formats.filter((f) => IMAGE_FORMATS.includes(f));
   if (imageFormats.length > 1) {
     throw new z.errors.Error(
@@ -41,7 +42,9 @@ const perform = async (z, bundle) => {
       400,
     );
   }
-  const selectors = input.extractSelectors || {};
+  const selectors = Object.fromEntries(
+    Object.entries(input.extractSelectors || {}).filter(([, selector]) => selector),
+  );
   if (formats.includes('json') && Object.keys(selectors).length === 0) {
     throw new z.errors.Error(
       'The "json" format needs at least one Extract Selector (a name and a CSS selector).',
@@ -61,7 +64,8 @@ const perform = async (z, bundle) => {
     if (input[key]) body[key] = input[key];
   }
   for (const key of ['fullPage', 'blockAdsAndBanners']) {
-    if (input[key] !== undefined && input[key] !== '') body[key] = toBool(input[key]);
+    // Blank means not set, so that a preset's value is kept.
+    if (input[key] !== undefined && input[key] !== null && input[key] !== '') body[key] = toBool(input[key]);
   }
 
   const result = await submitAndWait(z, bundle, body);
