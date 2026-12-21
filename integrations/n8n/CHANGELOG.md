@@ -2,8 +2,8 @@
 
 ## 0.2.1
 
-- No changes to the package. This version is published from GitHub Actions with npm trusted
-  publishing (OIDC) instead of a token.
+- Capture > Create: the Stealth option's description and the README say stealth needs the URL
+  source. The API refuses `auto` or `always` on an HTML capture with `VALIDATION_ERROR`.
 
 ## 0.2.0
 

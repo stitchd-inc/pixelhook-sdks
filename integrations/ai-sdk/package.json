@@ -33,7 +33,7 @@
     "prepublishOnly": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
-    "@pixelhook/sdk": "^3.1.1"
+    "@pixelhook/sdk": "^3.2.1"
   },
   "peerDependencies": {
     "ai": "^7.0.0",

@@ -153,7 +153,7 @@ module.exports = {
         required: false,
         choices: { off: 'Off', auto: 'Auto', always: 'Always' },
         helpText:
-          'For bot-protected sites (paid plans). `auto` acts like a person only when the page is a bot challenge; `always` does it on every page. Costs 1 extra credit when stealth was used. It never solves CAPTCHAs.',
+          'For bot-protected sites (paid plans). `auto` acts like a person only when the page is a bot challenge; `always` does it on every page. Costs 1 extra credit when stealth was used. It never solves CAPTCHAs. Needs a URL: a raw HTML capture with `auto` or `always` is refused.',
       },
       {
         key: 'proxyMode',

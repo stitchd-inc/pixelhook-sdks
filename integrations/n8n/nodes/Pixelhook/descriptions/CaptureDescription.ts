@@ -244,7 +244,7 @@ export const captureFields: INodeProperties[] = [
 				],
 				default: 'auto',
 				description:
-					'Stealth mode for bot-protected sites (paid plans). Costs 1 extra credit when stealth was used. It never solves CAPTCHAs.',
+					'Stealth mode for bot-protected sites (paid plans). Costs 1 extra credit when stealth was used. It never solves CAPTCHAs. Needs a URL source: an HTML capture with Auto or Always is refused.',
 			},
 			{
 				displayName: 'Wait for Selector',

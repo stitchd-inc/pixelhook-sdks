@@ -178,9 +178,8 @@ function finalUrl(record: CaptureRecord, url: string): string {
 
 /** The record's `diagnostics.summary`, when there is something to report. */
 function diagnosticsSummary(record: CaptureRecord): string | undefined {
-  const diagnostics = record["diagnostics"];
-  if (typeof diagnostics !== "object" || diagnostics === null) return undefined;
-  const summary = (diagnostics as { summary?: unknown }).summary;
+  // Older API responses can send `diagnostics: null`; `?.` covers that and a missing field.
+  const summary: unknown = (record.diagnostics as CaptureRecord["diagnostics"] | null)?.summary;
   return typeof summary === "string" && summary ? summary : undefined;
 }
 
