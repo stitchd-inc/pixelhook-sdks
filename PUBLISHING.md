@@ -7,6 +7,8 @@ The workflow `.github/workflows/publish-sdks.yml` publishes:
 
 It uses trusted publishing (OIDC). The workflow stores no npm or PyPI tokens.
 
+The tagging job is the only job with `contents: write`, and it has no publishing credential. If a tag protection rule covers these tags, allow GitHub Actions to create them.
+
 ## One-time setup
 
 Do these steps once. The workflow cannot publish until you do them.
@@ -57,7 +59,7 @@ git tag python-sdk-v3.2.0 && git push origin python-sdk-v3.2.0
 
 If the tag version is not the same as the package version, the workflow stops.
 
-You can also start the workflow manually: **Actions** > **Publish SDKs** > **Run workflow**. Select `both`, `javascript` or `python`. A manual run publishes the version that is in the files on the branch you select.
+You can also start the workflow manually: **Actions** > **Publish SDKs** > **Run workflow**. Select `both`, `javascript` or `python`. A manual run publishes the version that is in the files on the branch you select. After a successful publish it creates the matching tag (`js-sdk-v<version>` or `python-sdk-v<version>`) on the commit it published, unless that tag already exists, so you do not need to push the tag yourself.
 
 If a version is already on the registry, the workflow skips that package. It does not fail. To publish new code, increase the version.
 
@@ -122,7 +124,7 @@ Later versions need no token.
 git tag n8n-v0.2.0 && git push origin n8n-v0.2.0
 ```
 
-You can also start the workflow manually: **Actions** > **Publish integrations** > **Run workflow**, and select the package. A manual run publishes the version that is in the files on the branch you select. A version that is already on the registry is skipped.
+You can also start the workflow manually: **Actions** > **Publish integrations** > **Run workflow**, and select the package. A manual run publishes the version that is in the files on the branch you select, then creates the matching `<package>-v<version>` tag on the commit it published, unless that tag already exists. A version that is already on the registry is skipped (and not tagged).
 
 The Python integrations depend on the `pixelhook` SDK from PyPI, and the release build tests them against it. Publish the SDK version they need first.
 

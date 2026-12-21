@@ -9,7 +9,8 @@ name: Publish integrations
 # Release by pushing a tag whose version matches the package version, for example:
 #   git tag n8n-v0.2.0 && git push origin n8n-v0.2.0
 # Or run the workflow by hand (Actions > Publish integrations > Run workflow) and
-# pick the package; it publishes the version in package.json / pyproject.toml.
+# pick the package; it publishes the version in package.json / pyproject.toml, then
+# tags the published commit (<package>-v<version>) unless the tag already exists.
 #
 # A version that is already on the registry is skipped, not re-published.
 # The Zapier app is not published here: it is pushed to Zapier with the Zapier CLI
@@ -106,6 +107,7 @@ jobs:
     outputs:
       name: ${{ steps.version.outputs.name }}
       published: ${{ steps.version.outputs.published }}
+      version: ${{ steps.version.outputs.version }}
       tarball: ${{ steps.pack.outputs.tarball }}
     defaults:
       run:
@@ -127,6 +129,7 @@ jobs:
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
           echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ -n "$TAG_VERSION" && "$TAG_VERSION" != "$version" ]]; then
             echo "::error::Tag version $TAG_VERSION does not match package.json version $version"
             exit 1
@@ -191,6 +194,35 @@ jobs:
           # unset afterwards: trusted publishing needs no token.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
+  npm-tag:
+    name: Tag ${{ needs.select.outputs.package }}-v${{ needs.npm-build.outputs.version }}
+    needs: [select, npm-build, npm-publish]
+    # Manual runs only: a tag push already has its tag. A tag made with GITHUB_TOKEN starts no
+    # other workflow, so it does not publish again.
+    if: github.event_name == 'workflow_dispatch' && needs.npm-publish.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # create the tag; this job has no publishing credential
+    steps:
+      - name: Tag the published commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.select.outputs.package }}-v${{ needs.npm-build.outputs.version }}
+        run: |
+          # On a 404, gh prints the error body to stdout: count any failure as "no tag".
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null) || existing=""
+          if [[ -n "$existing" ]]; then
+            if [[ "$existing" == "$GITHUB_SHA" ]]; then
+              echo "::notice::$TAG already exists on $GITHUB_SHA"
+            else
+              echo "::warning::$TAG already exists on $existing, not on the published commit $GITHUB_SHA; left as is"
+            fi
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
+          echo "::notice::Created tag $TAG on $GITHUB_SHA"
+
   pypi-build:
     name: Build ${{ needs.select.outputs.package }} for PyPI
     needs: select
@@ -201,6 +233,7 @@ jobs:
       contents: read
     outputs:
       published: ${{ steps.version.outputs.published }}
+      version: ${{ steps.version.outputs.version }}
     defaults:
       run:
         working-directory: ${{ needs.select.outputs.dir }}
@@ -218,6 +251,7 @@ jobs:
           TAG_VERSION: ${{ needs.select.outputs.tag_version }}
         run: |
           version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ -n "$TAG_VERSION" && "$TAG_VERSION" != "$version" ]]; then
             echo "::error::Tag version $TAG_VERSION does not match pyproject.toml version $version"
             exit 1
@@ -264,3 +298,32 @@ jobs:
           name: pypi-dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  pypi-tag:
+    name: Tag ${{ needs.select.outputs.package }}-v${{ needs.pypi-build.outputs.version }}
+    needs: [select, pypi-build, pypi-publish]
+    # Manual runs only: a tag push already has its tag. A tag made with GITHUB_TOKEN starts no
+    # other workflow, so it does not publish again.
+    if: github.event_name == 'workflow_dispatch' && needs.pypi-publish.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # create the tag; this job has no publishing credential
+    steps:
+      - name: Tag the published commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.select.outputs.package }}-v${{ needs.pypi-build.outputs.version }}
+        run: |
+          # On a 404, gh prints the error body to stdout: count any failure as "no tag".
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null) || existing=""
+          if [[ -n "$existing" ]]; then
+            if [[ "$existing" == "$GITHUB_SHA" ]]; then
+              echo "::notice::$TAG already exists on $GITHUB_SHA"
+            else
+              echo "::warning::$TAG already exists on $existing, not on the published commit $GITHUB_SHA; left as is"
+            fi
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
+          echo "::notice::Created tag $TAG on $GITHUB_SHA"
