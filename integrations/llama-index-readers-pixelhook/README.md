@@ -49,6 +49,7 @@ Each document has:
 | `metadata["target_url"]` | The requested URL. |
 | `metadata["http_status"]` | The HTTP status of the main document. |
 | `metadata["credits_charged"]` | Credits that the capture used. |
+| `metadata["diagnostics_summary"]` | One line about what stealth and the managed proxy did, or that the final page was a bot challenge, for example `stealth (auto): used, challenge cleared`. Only when there is something to report. |
 
 A metadata key is left out when the API does not return a value for it, because several vector
 stores refuse `None` values.
@@ -125,6 +126,28 @@ PixelhookWebReader(
 
 Device profiles: `desktop`, `desktop_1440p`, `desktop_4k`, `laptop`, `ipad_pro`,
 `iphone_15_pro`, `pixel_8`.
+
+For bot-protected sites and for pages as visitors in another country see them, use stealth and
+Pixelhook's managed residential proxy (`pixelhook` 3.2.0 or later):
+
+```python
+PixelhookWebReader(
+    capture_options={
+        "stealth": "auto",  # paid plans; +1 credit only when a bot challenge was met
+        "proxy_mode": "always",  # managed residential proxy; Pro plan and up
+        "proxy_country": "de",  # ISO 3166-1 alpha-2, default "us"
+    },
+)
+```
+
+- `stealth`: `"auto"` acts like a person only when the page is a bot challenge, `"always"` on every
+  page. It costs 1 extra credit when it was used and never solves CAPTCHAs.
+- `proxy_mode="always"`: loads the page through the managed proxy. It adds credits by the data it
+  moves: 5 for the first 5 MB, then 2 per further MB, at most 75. The page also gets the proxy
+  country's locale, time zone and location unless you set them. It cannot be combined with your
+  own `proxy`. Proxy failures use the codes `PROXY_UNAVAILABLE` (not charged),
+  `PROXY_BUDGET_EXCEEDED` (over 40 MB) and `PROXY_RATE_LIMITED` (HTTP 429).
+- The documents' `diagnostics_summary` metadata tells what happened.
 
 The reader captures the URLs one after the other. Each capture uses credits; see
 [pricing](https://pixelhook.dev/pricing).

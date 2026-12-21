@@ -177,6 +177,45 @@ describe('Capture Website', () => {
     expect(result.file).toMatch(/^hydrate\|\|\|.*downloadArtifact.*cap_1\.png.*\|\|\|hydrate$/);
   });
 
+  test('sends stealth and managed proxy options and returns the diagnostics summary', async () => {
+    api()
+      .post('/api/v1/captures', {
+        url: 'https://example.com',
+        formats: ['png'],
+        stealth: 'auto',
+        proxyMode: 'always',
+        proxyCountry: 'de',
+      })
+      .reply(202, { id: 'cap_1', status: 'queued' });
+    api()
+      .get('/api/v1/captures/cap_1')
+      .reply(200, {
+        capture: {
+          ...record,
+          diagnostics: {
+            summary: 'stealth (auto): used, challenge cleared; proxy (de): 1.2 MB',
+            stealth: { mode: 'auto', used: true, challengeSeen: true, challengeCleared: true, attempts: 1 },
+            network: { route: 'proxy', country: 'de', proxyBytes: 1258291, capped: false },
+            warnings: [],
+            challengeDetected: false,
+          },
+        },
+      });
+    const result = await appTester(App.creates.capture.operation.perform, {
+      authData,
+      inputData: {
+        url: 'https://example.com',
+        formats: ['png'],
+        stealth: 'auto',
+        proxyMode: 'always',
+        proxyCountry: 'de',
+      },
+    });
+    expect(result.diagnosticsSummary).toBe(
+      'stealth (auto): used, challenge cleared; proxy (de): 1.2 MB',
+    );
+  });
+
   test('uses the PDF as the file when no image format was requested', async () => {
     api().post('/api/v1/captures').reply(202, { id: 'cap_1', status: 'completed' });
     api().get('/api/v1/captures/cap_1').reply(200, { capture: record });

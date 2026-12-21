@@ -12,7 +12,7 @@ import { NodeApiError, NodeOperationError, sleep } from 'n8n-workflow';
 import { randomUUID } from 'node:crypto';
 
 /** Keep in sync with package.json (a test checks this). */
-export const PACKAGE_VERSION = '0.1.0';
+export const PACKAGE_VERSION = '0.2.0';
 export const CLIENT_ID = `pixelhook-n8n/${PACKAGE_VERSION}`;
 export const DEFAULT_BASE_URL = 'https://pixelhook.dev';
 export const CREDENTIAL_NAME = 'pixelhookApi';
@@ -290,6 +290,9 @@ export interface CaptureInput {
 	blockAdsAndBanners?: boolean;
 	colorScheme?: string;
 	preset?: string;
+	stealth?: string;
+	proxyMode?: string;
+	proxyCountry?: string;
 	additional?: IDataObject;
 }
 
@@ -327,6 +330,9 @@ export function buildCaptureBody(input: CaptureInput): IDataObject {
 	if (input.blockAdsAndBanners !== undefined) body.blockAdsAndBanners = input.blockAdsAndBanners;
 	if (input.colorScheme) body.colorScheme = input.colorScheme;
 	if (input.preset) body.preset = input.preset;
+	if (input.stealth) body.stealth = input.stealth;
+	if (input.proxyMode) body.proxyMode = input.proxyMode;
+	if (input.proxyCountry) body.proxyCountry = input.proxyCountry;
 	return body;
 }
 

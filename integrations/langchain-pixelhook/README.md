@@ -62,6 +62,7 @@ Each document has:
 | `metadata["target_url"]` | The requested URL. |
 | `metadata["http_status"]` | The HTTP status of the main document. |
 | `metadata["credits_charged"]` | Credits that the capture used. |
+| `metadata["diagnostics_summary"]` | One line about what stealth and the managed proxy did, or that the final page was a bot challenge, for example `stealth (auto): used, challenge cleared`. Only when there is something to report. |
 
 A metadata key is left out when the API does not return a value for it, because several vector
 stores refuse `None` values.
@@ -131,6 +132,29 @@ PixelhookLoader(
 Device profiles: `desktop`, `desktop_1440p`, `desktop_4k`, `laptop`, `ipad_pro`,
 `iphone_15_pro`, `pixel_8`.
 
+For bot-protected sites and for pages as visitors in another country see them, use stealth and
+Pixelhook's managed residential proxy (`pixelhook` 3.2.0 or later):
+
+```python
+PixelhookLoader(
+    "https://example.com/pricing",
+    capture_options={
+        "stealth": "auto",  # paid plans; +1 credit only when a bot challenge was met
+        "proxy_mode": "always",  # managed residential proxy; Pro plan and up
+        "proxy_country": "de",  # ISO 3166-1 alpha-2, default "us"
+    },
+)
+```
+
+- `stealth`: `"auto"` acts like a person only when the page is a bot challenge, `"always"` on every
+  page. It costs 1 extra credit when it was used and never solves CAPTCHAs.
+- `proxy_mode="always"`: loads the page through the managed proxy. It adds credits by the data it
+  moves: 5 for the first 5 MB, then 2 per further MB, at most 75. The page also gets the proxy
+  country's locale, time zone and location unless you set them. It cannot be combined with your
+  own `proxy`. Proxy failures use the codes `PROXY_UNAVAILABLE` (not charged),
+  `PROXY_BUDGET_EXCEEDED` (over 40 MB) and `PROXY_RATE_LIMITED` (HTTP 429).
+- The documents' `diagnostics_summary` metadata tells what happened.
+
 The loader captures the URLs one after the other. Each capture uses credits; see
 [pricing](https://pixelhook.dev/pricing).
 
@@ -139,14 +163,15 @@ The loader captures the URLs one after the other. Each capture uses credits; see
 - Input: `url`.
 - Output: the page's Markdown in `<untrusted_page_content>` delimiters. When the Markdown is
   longer than `max_chars` (default `20000`, `None` for no limit), it is cut and a note gives the
-  full length.
+  full length. When the capture has diagnostics to report, a last line
+  `[Capture diagnostics: ...]` gives their summary.
 
 ### `PixelhookScreenshotTool`
 
 - Input: `url`, `device_profile` (default `desktop`), `full_page` (default `false`).
 - Output: JSON with `capture_id`, `title`, `final_url`, `artifact_path`
-  (`/api/v1/captures/<id>/artifact`), `device_profile` and `full_page`. The model gets no image
-  bytes.
+  (`/api/v1/captures/<id>/artifact`), `device_profile`, `full_page` and, when there is one,
+  `diagnostics_summary`. The model gets no image bytes.
 - `image_format`: `png` (default), `jpeg`, `webp` or `avif`.
 - `include_image=True` downloads the image. The base64 image and its `mime_type` go into the
   `ToolMessage.artifact`, which is not sent to the model. You can use it in your application.
@@ -166,7 +191,7 @@ png = PixelhookClient(api_key="...").download_artifact(capture_id)
 | `api_key` | `$PIXELHOOK_API_KEY` | Pixelhook API key (kept as a `SecretStr`). |
 | `base_url` | `https://pixelhook.dev` | API base URL. |
 | `client` | `None` | An existing `pixelhook.PixelhookClient`. |
-| `capture_options` | `None` | Extra keyword arguments for `PixelhookClient.capture()`. |
+| `capture_options` | `None` | Extra keyword arguments for `PixelhookClient.capture()`, for example `{"stealth": "auto"}`. The tools do not let the model choose stealth or the proxy: they cost extra credits and need a paid plan. |
 | `handle_tool_error` | `True` | A failed capture is returned to the model as the tool result, for example `Pixelhook capture failed (NAVIGATION_FAILED): ...`. Set `False` to raise. |
 
 ## Untrusted content

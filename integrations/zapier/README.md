@@ -25,7 +25,7 @@ Every request sends `Authorization: Bearer <key>` and `X-Pixelhook-Client: pixel
 
 | Action                | What it does                                                                                                                                                                                                                                          |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Capture Website**   | Captures a URL or raw HTML. Options: formats (png, jpeg, webp, avif, tiff, gif, pdf, video, html, mhtml, markdown, text, metadata, elements, json), device, full page, wait for selector, block ads and cookie banners, color scheme, preset. Returns the record and a `file` (the image, or else the PDF) that later steps can upload to Google Drive, S3, email and so on. |
+| **Capture Website**   | Captures a URL or raw HTML. Options: formats (png, jpeg, webp, avif, tiff, gif, pdf, video, html, mhtml, markdown, text, metadata, elements, json), device, full page, wait for selector, block ads and cookie banners, color scheme, stealth (`off`, `auto`, `always`; paid plans), managed residential proxy (Proxy Mode `always` and Proxy Country; Pro plan and up), preset. Returns the record, a `diagnosticsSummary` (what stealth and the proxy did, for example `stealth (auto): used, challenge cleared; proxy (de): 1.2 MB`) and a `file` (the image, or else the PDF) that later steps can upload to Google Drive, S3, email and so on. |
 | **Extract Markdown**  | Renders a page and returns `markdown`, `title` and `finalUrl`.                                                                                                                                                                                         |
 | **Run Flow**          | Starts a run of a saved Capture Flow (chosen from a dropdown) and returns the run: status, pages captured, credits, errors and capture IDs.                                                                                                             |
 | **Compare Viewports** | Captures one URL on 2 to 4 devices and returns the summary and one result per device. Needs the Starter plan or higher.                                                                                                                               |
@@ -58,9 +58,9 @@ a row on purpose.
 
 ## Searches
 
-| Search           | What it does                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------ |
-| **Find Capture** | Finds a capture by ID. Returns status, title, URLs, Markdown, text, credits, errors. |
+| Search           | What it does                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Find Capture** | Finds a capture by ID. Returns status, title, URLs, Markdown, text, credits, errors and diagnostics summary. |
 
 ## Triggers
 
@@ -74,6 +74,9 @@ Zapier uses to find new items.
 | **New Flow Alert**        | Starts when an alert rule of the chosen flow fires or recovers. Optional filter: Triggered or Recovered. |
 | List Flows (hidden)       | Fills the flow dropdowns.                                                                               |
 
+The capture list has no diagnostics, so `diagnosticsSummary` is empty in **New Completed Capture**.
+Use **Find Capture** with the capture ID to get it.
+
 ## Errors
 
 The app reads Pixelhook's error body (`{ "error": { "code", "message" } }`) and shows the message
@@ -81,11 +84,16 @@ and code in Zapier:
 
 - 401 and 403: an authentication error that tells the user to check the key. A 403 can also mean
   the feature needs a higher plan; the message from Pixelhook says which.
-- 429 (`QUEUE_FULL`, `RATE_LIMITED`): a Zapier `ThrottledError` with the `Retry-After` delay, so
-  Zapier tries again later.
+- 429 (`QUEUE_FULL`, `RATE_LIMITED`, `PROXY_RATE_LIMITED`): a Zapier `ThrottledError` with the
+  `Retry-After` delay, so Zapier tries again later.
 - 409 `FLOW_PAUSED`: "This Capture Flow is paused, so it cannot run. Resume it in the Pixelhook
   dashboard, then try again."
 - Anything else: `<message> (<code>)`.
+
+A capture that fails after it was accepted fails the step with the capture's error code, for
+example `PROXY_UNAVAILABLE` (the managed proxy was down; no credits charged) or
+`PROXY_BUDGET_EXCEEDED` (the page went over the 40 MB managed-proxy limit). Combining Proxy Mode
+`always` with a proxy of your own (in a preset) is refused with `VALIDATION_ERROR`.
 
 ## Local development
 

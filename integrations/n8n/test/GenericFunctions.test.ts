@@ -88,7 +88,10 @@ describe('buildCaptureBody', () => {
 			blockAdsAndBanners: true,
 			colorScheme: 'dark',
 			preset: 'docs',
-			additional: { waitMs: 2000, fullPage: false, html: '<p>x</p>' },
+			stealth: 'auto',
+			proxyMode: 'always',
+			proxyCountry: 'de',
+			additional: { waitMs: 2000, fullPage: false, html: '<p>x</p>', stealth: 'off' },
 		});
 		expect(body).toEqual({
 			url: 'https://example.com',
@@ -99,6 +102,9 @@ describe('buildCaptureBody', () => {
 			blockAdsAndBanners: true,
 			colorScheme: 'dark',
 			preset: 'docs',
+			stealth: 'auto',
+			proxyMode: 'always',
+			proxyCountry: 'de',
 			waitMs: 2000,
 		});
 	});

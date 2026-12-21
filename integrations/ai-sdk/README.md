@@ -12,6 +12,9 @@ PDFs, so your agent can read single-page apps and other JavaScript-heavy sites.
 | `captureScreenshot` | `url`, `deviceProfile?`, `fullPage?` | The capture id, title, final URL and the artifact path of the image.                       |
 | `capturePdf`        | `url`                                | The capture id, title, final URL and the artifact path of the PDF.                         |
 
+Each output also has `diagnosticsSummary` when the capture has something to report, for example
+`stealth (auto): used, challenge cleared` or `bot challenge on the final page`.
+
 The tools are built on the official [`@pixelhook/sdk`](https://www.npmjs.com/package/@pixelhook/sdk).
 
 ## Installation
@@ -104,6 +107,15 @@ pixelhookTools({
 
 - `captureOptions` accepts every `CaptureOptions` field of `@pixelhook/sdk` except `url`, `html`
   and `formats`, for example `waitForSelector`, `blockAdsAndBanners`, `locale` or `colorScheme`.
+- For bot-protected sites, set `captureOptions: { stealth: "auto" }` (paid plans). It acts like a
+  person only when the page is a bot challenge and costs 1 extra credit only then; `"always"` does
+  it on every page. Stealth never solves CAPTCHAs.
+- To load pages through Pixelhook's managed residential proxy, set
+  `captureOptions: { proxyMode: "always", proxyCountry: "de" }` (Pro plan and up; `proxyCountry` is
+  an ISO 3166-1 alpha-2 code, default `us`). The proxy adds credits by the data it moves: 5 for the
+  first 5 MB, then 2 per further MB, at most 75. It cannot be combined with your own `proxy`.
+- The tools do not let the model choose stealth or the proxy: they cost extra credits and need a
+  paid plan, so your application decides.
 - `deviceProfile` is one of `desktop` (default), `desktop_1440p`, `desktop_4k`, `laptop`,
   `ipad_pro`, `iphone_15_pro` or `pixel_8`. `DEVICE_PROFILES` exports the list.
 - `includeScreenshotImage: true` downloads each screenshot and sends it to the model as an image
@@ -112,7 +124,8 @@ pixelhookTools({
   so the history gets larger.
 - When a capture fails, the tool throws a `PixelhookError` with a message such as
   `Pixelhook capture failed (NAVIGATION_FAILED): ...`. The AI SDK sends it to the model as a
-  tool error, so the model can try again or explain the problem.
+  tool error, so the model can try again or explain the problem. Managed-proxy failures use the
+  codes `PROXY_UNAVAILABLE`, `PROXY_BUDGET_EXCEEDED` and `PROXY_RATE_LIMITED`.
 - Each capture uses credits; see [pricing](https://pixelhook.dev/pricing).
 
 ## Untrusted content

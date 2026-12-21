@@ -22,6 +22,16 @@ def make_record(url: str, **overrides: Any) -> dict[str, Any]:
     return record
 
 
+#: A capture's ``diagnostics`` after stealth cleared a challenge through the managed proxy.
+DIAGNOSTICS: dict[str, Any] = {
+    "summary": "stealth (auto): used, challenge cleared; proxy (de): 1.2 MB",
+    "stealth": {"mode": "auto", "used": True, "challengeSeen": True, "challengeCleared": True},
+    "network": {"route": "proxy", "country": "de", "proxyBytes": 1258291, "capped": False},
+    "warnings": [],
+    "challengeDetected": False,
+}
+
+
 class FakeClient:
     """Stands in for ``pixelhook.PixelhookClient``: no network."""
 

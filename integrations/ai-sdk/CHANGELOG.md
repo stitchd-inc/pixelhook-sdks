@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+
+- The tool outputs have `diagnosticsSummary` when the capture has something to report: one line
+  about what stealth and the managed proxy did, or that the final page was a bot challenge, for
+  example `stealth (auto): used, challenge cleared; proxy (de): 1.2 MB`.
+- README: `captureOptions` takes the new capture options `stealth` (`off`, `auto`, `always`; paid
+  plans) and the managed residential proxy (`proxyMode: "always"`, `proxyCountry`; Pro plan and
+  up). They are typed in `@pixelhook/sdk` 3.2.0 and later.
+
 ## 0.1.0
 
 First release.

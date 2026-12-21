@@ -4,7 +4,7 @@ import logging
 from unittest import mock
 
 import pytest
-from conftest import FakeClient, failure, make_record
+from conftest import DIAGNOSTICS, FakeClient, failure, make_record
 from langchain_core.document_loaders import BaseLoader
 from langchain_core.documents import Document
 from pixelhook import PixelhookError
@@ -53,6 +53,28 @@ def test_metadata_falls_back_and_drops_missing_values() -> None:
         "target_url": "https://b.test/x",
         "http_status": 203,
     }
+
+
+def test_metadata_has_diagnostics_summary_and_stealth_options_pass_through() -> None:
+    record = make_record("https://a.test/guarded", diagnostics=DIAGNOSTICS)
+    client = FakeClient({"https://a.test/guarded": record})
+    options = {"stealth": "auto", "proxy_mode": "always", "proxy_country": "de"}
+    loader = PixelhookLoader("https://a.test/guarded", client=client, capture_options=options)
+    doc = loader.load()[0]
+
+    assert doc.metadata["diagnostics_summary"] == DIAGNOSTICS["summary"]
+    assert client.capture_calls == [
+        {"url": "https://a.test/guarded", "formats": ["markdown"], **options}
+    ]
+
+
+def test_null_diagnostics_summary_is_left_out() -> None:
+    diagnostics = {"summary": None, "stealth": None, "network": None, "warnings": []}
+    record = make_record("https://a.test/plain", diagnostics=diagnostics)
+    doc = PixelhookLoader(
+        "https://a.test/plain", client=FakeClient({"https://a.test/plain": record})
+    ).load()[0]
+    assert "diagnostics_summary" not in doc.metadata
 
 
 def test_multiple_urls_in_order(fake_client: FakeClient) -> None:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Capture > Create: new options **Stealth** (`off`, `auto`, `always`; paid plans, 1 extra credit when used), **Proxy Mode** (`always` loads the page through Pixelhook's managed residential proxy; Pro plan and up) and **Proxy Country** (the proxy's exit country).
+- Markdown > Extract: the output has `diagnosticsSummary`, the one-line summary of what stealth and the managed proxy did (null when there is nothing to report). Capture > Create and Get return the full `diagnostics` object from the API.
+- Capture > Get Many: the Status filter offers only Completed, Failed and Blocked. The API lists only finished captures and refuses `queued` and `running` with `VALIDATION_ERROR`.
+
 ## 0.1.0
 
 First release.

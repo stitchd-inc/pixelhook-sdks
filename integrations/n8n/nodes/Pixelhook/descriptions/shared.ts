@@ -10,6 +10,39 @@ export const DEVICE_PROFILES: INodePropertyOptions[] = [
 	{ name: 'Pixel 8', value: 'pixel_8' },
 ];
 
+/** Exit countries of the managed residential proxy (ISO 3166-1 alpha-2 codes). */
+export const PROXY_COUNTRIES: INodePropertyOptions[] = [
+	{ name: 'Argentina', value: 'ar' },
+	{ name: 'Australia', value: 'au' },
+	{ name: 'Austria', value: 'at' },
+	{ name: 'Belgium', value: 'be' },
+	{ name: 'Brazil', value: 'br' },
+	{ name: 'Canada', value: 'ca' },
+	{ name: 'Denmark', value: 'dk' },
+	{ name: 'Finland', value: 'fi' },
+	{ name: 'France', value: 'fr' },
+	{ name: 'Germany', value: 'de' },
+	{ name: 'India', value: 'in' },
+	{ name: 'Ireland', value: 'ie' },
+	{ name: 'Italy', value: 'it' },
+	{ name: 'Japan', value: 'jp' },
+	{ name: 'Mexico', value: 'mx' },
+	{ name: 'Netherlands', value: 'nl' },
+	{ name: 'New Zealand', value: 'nz' },
+	{ name: 'Norway', value: 'no' },
+	{ name: 'Poland', value: 'pl' },
+	{ name: 'Portugal', value: 'pt' },
+	{ name: 'Singapore', value: 'sg' },
+	{ name: 'South Africa', value: 'za' },
+	{ name: 'South Korea', value: 'kr' },
+	{ name: 'Spain', value: 'es' },
+	{ name: 'Sweden', value: 'se' },
+	{ name: 'Switzerland', value: 'ch' },
+	{ name: 'United Arab Emirates', value: 'ae' },
+	{ name: 'United Kingdom', value: 'gb' },
+	{ name: 'United States', value: 'us' },
+];
+
 type Show = Record<string, Array<string | boolean>>;
 
 /** "Wait for Completion" and "Timeout (Seconds)" for an operation that submits a job. */

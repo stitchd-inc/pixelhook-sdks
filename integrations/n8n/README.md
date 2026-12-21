@@ -41,13 +41,13 @@ The node sends the key as `Authorization: Bearer <key>` and identifies itself wi
 
 ### Capture
 
-| Operation         | What it does                                                                                       |
-| ----------------- | -------------------------------------------------------------------------------------------------- |
-| Create            | Captures a URL or HTML. Can wait for the result and download the file.                             |
-| Get               | Gets a capture: status, title, final URL, credits and extracted content (`extractedJson`).         |
-| Get Many          | Lists captures, newest first. Use **Return All** or **Limit**, and filter by status.               |
-| Delete            | Deletes a capture and its stored files.                                                            |
-| Download Artifact | Downloads a stored file (image, PDF, video, HTML or MHTML) into a binary field.                    |
+| Operation         | What it does                                                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Create            | Captures a URL or HTML. Can wait for the result and download the file.                                                       |
+| Get               | Gets a capture: status, title, final URL, credits, `diagnostics` and extracted content (`extractedJson`).                    |
+| Get Many          | Lists finished captures, newest first. Use **Return All** or **Limit**, and filter by status (completed, failed or blocked). |
+| Delete            | Deletes a capture and its stored files.                                                                                      |
+| Download Artifact | Downloads a stored file (image, PDF, video, HTML or MHTML) into a binary field.                                              |
 
 **Create** fields:
 
@@ -57,7 +57,10 @@ The node sends the key as `Authorization: Bearer <key>` and identifies itself wi
 - **Full Page**: capture the whole scrollable page.
 - **Wait for Completion** (default on): the node polls the capture every 1 to 5 seconds until it finishes or **Timeout (Seconds)** passes (default 120).
 - **Download File** (default on): puts the image into a binary field. If you chose no image format, the node downloads the PDF, or else the video. **Put Output File in Field** sets the field name (default `data`).
-- **Options**: Block Ads and Banners, Color Scheme, Preset, Wait for Selector, Idempotency Key, and **Additional Options (JSON)**.
+- **Options**: Block Ads and Banners, Color Scheme, Preset, Proxy Mode, Proxy Country, Stealth, Wait for Selector, Idempotency Key, and **Additional Options (JSON)**.
+  - **Stealth** (`off`, `auto` or `always`): for bot-protected sites, on paid plans. `auto` acts like a person only when the page is a bot challenge; `always` does it on every page. It costs 1 extra credit when stealth was used and never solves CAPTCHAs.
+  - **Proxy Mode** `always`: loads the page through Pixelhook's managed residential proxy (Pro plan and up). It adds 5 credits for the first 5 MB through the proxy, then 2 per further MB, at most 75. It cannot be combined with your own `proxy`.
+  - **Proxy Country**: the proxy's exit country (default `us`). It needs Proxy Mode `always`. The page also gets that country's locale, time zone and location unless you set them.
 
 **Additional Options (JSON)** takes any other capture option with camelCase keys. For example:
 
@@ -67,13 +70,15 @@ The node sends the key as `Authorization: Bearer <key>` and identifies itself wi
 
 Fields that you set in the node win over the same keys in the JSON.
 
-If a capture ends `failed` or `blocked`, the node stops with an error that contains the Pixelhook error code. Failed captures are not charged. If you turn on **Settings** > **On Error** > **Continue**, the node outputs `{ error, code, capture }` instead.
+The finished capture has a `diagnostics` object: `summary` (one line, for example `stealth (auto): used, challenge cleared; proxy (de): 1.2 MB`), `stealth`, `network`, `warnings` and `challengeDetected`.
+
+If a capture ends `failed` or `blocked`, the node stops with an error that contains the Pixelhook error code, for example `PROXY_UNAVAILABLE` or `PROXY_BUDGET_EXCEEDED` for the managed proxy. Failed captures are not charged. If you turn on **Settings** > **On Error** > **Continue**, the node outputs `{ error, code, capture }` instead.
 
 ### Markdown
 
-| Operation | What it does                                                                  |
-| --------- | ----------------------------------------------------------------------------- |
-| Extract   | Captures a URL as Markdown and returns `markdown`, `title` and `finalUrl`.    |
+| Operation | What it does                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------------ |
+| Extract   | Captures a URL as Markdown and returns `markdown`, `title`, `finalUrl`, `creditsCharged` and `diagnosticsSummary`. |
 
 This operation always waits for the result.
 
@@ -113,7 +118,7 @@ Running a paused flow fails with `FLOW_PAUSED`. A run that finishes with status 
 ### Errors and retries
 
 - API errors become n8n errors with the Pixelhook code and message, for example `VALIDATION_ERROR: ...` or `NOT_FOUND: ...`, and the HTTP status.
-- On HTTP 429, the node waits for `Retry-After` and tries again, up to two times, if the wait is 30 seconds or less. It does this only for reads and for job submissions, which always carry an `Idempotency-Key`. Otherwise the error tells you how long to wait.
+- On HTTP 429 (`RATE_LIMITED`, `QUEUE_FULL`, `PROXY_RATE_LIMITED`), the node waits for `Retry-After` and tries again, up to two times, if the wait is 30 seconds or less. It does this only for reads and for job submissions, which always carry an `Idempotency-Key`. Otherwise the error tells you how long to wait.
 - For other temporary failures, use the node's **Retry On Fail** setting.
 
 ## Trigger setup
@@ -139,7 +144,7 @@ The trigger checks every delivery:
 - `X-Pixelhook-Signature-V2: sha256=<hex>` must be the HMAC-SHA256 of `"<X-Pixelhook-Timestamp>.<raw body>"`, keyed with your secret.
 - `X-Pixelhook-Timestamp` must be within 300 seconds of the current time. You can change this in **Options** > **Timestamp Tolerance (Seconds)**.
 
-A delivery that fails a check gets HTTP 401 and does not start the workflow. A delivery for an event that you did not choose gets HTTP 200 and does not start the workflow. A valid delivery starts the workflow with the parsed JSON body. Binary outputs in the body are objects `{ mime, base64, bytes }`.
+A delivery that fails a check gets HTTP 401 and does not start the workflow. A delivery for an event that you did not choose gets HTTP 200 and does not start the workflow. A valid delivery starts the workflow with the parsed JSON body. Binary outputs in the body are objects `{ mime, base64, bytes }`. Capture events also carry `diagnostics`. A `batch.completed` body has `data.status`: `failed` when every page failed, otherwise `completed`.
 
 ## Compatibility
 

@@ -54,7 +54,13 @@ describe('Capture > Create', () => {
 		timeout: 120,
 		download: true,
 		binaryPropertyName: 'screenshot',
-		options: { blockAdsAndBanners: true, additionalOptions: '{"waitMs": 500}' },
+		options: {
+			blockAdsAndBanners: true,
+			stealth: 'auto',
+			proxyMode: 'always',
+			proxyCountry: 'gb',
+			additionalOptions: '{"waitMs": 500}',
+		},
 	};
 
 	it('submits, polls, and downloads the image', async () => {
@@ -74,6 +80,9 @@ describe('Capture > Create', () => {
 			deviceProfile: 'desktop',
 			fullPage: true,
 			blockAdsAndBanners: true,
+			stealth: 'auto',
+			proxyMode: 'always',
+			proxyCountry: 'gb',
 			waitMs: 500,
 		});
 		const headers = submit.headers as Record<string, string>;
@@ -285,7 +294,38 @@ describe('other operations', () => {
 			title: 'Example Domain',
 			finalUrl: 'https://example.com/',
 			creditsCharged: 1,
+			diagnosticsSummary: null,
 		});
+	});
+
+	it('Markdown > Extract returns the diagnostics summary', async () => {
+		const { items } = await run(
+			{
+				resource: 'markdown',
+				operation: 'extract',
+				url: 'https://example.com',
+				timeout: 60,
+				options: { additionalOptions: '{"stealth": "auto"}' },
+			},
+			[
+				{ statusCode: 202, body: { id: 'cap_1', status: 'completed' } },
+				{
+					body: {
+						capture: {
+							...completedCapture,
+							diagnostics: {
+								summary: 'stealth (auto): used, challenge cleared',
+								stealth: { mode: 'auto', used: true },
+								network: null,
+								warnings: [],
+								challengeDetected: false,
+							},
+						},
+					},
+				},
+			],
+		);
+		expect(items[0].json.diagnosticsSummary).toBe('stealth (auto): used, challenge cleared');
 	});
 
 	it('Flow > Run waits for the run with numeric flow IDs', async () => {

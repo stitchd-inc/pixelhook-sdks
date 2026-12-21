@@ -93,6 +93,35 @@ def test_metadata_falls_back_and_drops_missing_values() -> None:
     }
 
 
+def test_metadata_has_diagnostics_summary_and_stealth_options_pass_through() -> None:
+    summary = "stealth (auto): used, challenge cleared; proxy (de): 1.2 MB"
+    diagnostics = {
+        "summary": summary,
+        "stealth": {"mode": "auto", "used": True, "challengeSeen": True, "challengeCleared": True},
+        "network": {"route": "proxy", "country": "de", "proxyBytes": 1258291, "capped": False},
+        "warnings": [],
+        "challengeDetected": False,
+    }
+    client = FakeClient(
+        {"https://a.test/guarded": make_record("https://a.test/guarded", diagnostics=diagnostics)}
+    )
+    options = {"stealth": "auto", "proxy_mode": "always", "proxy_country": "de"}
+    reader = PixelhookWebReader(client=client, capture_options=options)
+    doc = reader.load_data("https://a.test/guarded")[0]
+
+    assert doc.metadata["diagnostics_summary"] == summary
+    assert client.calls == [{"url": "https://a.test/guarded", "formats": ["markdown"], **options}]
+
+
+def test_null_diagnostics_summary_is_left_out() -> None:
+    diagnostics = {"summary": None, "stealth": None, "network": None, "warnings": []}
+    client = FakeClient(
+        {"https://a.test/plain": make_record("https://a.test/plain", diagnostics=diagnostics)}
+    )
+    doc = PixelhookWebReader(client=client).load_data("https://a.test/plain")[0]
+    assert "diagnostics_summary" not in doc.metadata
+
+
 def test_multiple_urls_in_order() -> None:
     client = FakeClient()
     urls = ["https://a.test/one", "https://a.test/two", "https://a.test/three"]

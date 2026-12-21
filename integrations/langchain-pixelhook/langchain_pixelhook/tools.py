@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, SecretStr
 from langchain_pixelhook._common import (
     artifact_path,
     check_capture_options,
+    diagnostics_summary,
     page_content,
     resolve_client,
     truncate,
@@ -89,7 +90,8 @@ class PixelhookExtractMarkdownTool(_PixelhookToolBase):
     """Render a web page with Pixelhook and return its content as Markdown.
 
     The Markdown is wrapped in ``<untrusted_page_content>`` delimiters and cut to ``max_chars``
-    characters (a note says when it was cut).
+    characters (a note says when it was cut). When the capture has diagnostics to report (stealth,
+    the managed proxy, a bot challenge), a last line gives their one-line summary.
     """
 
     name: str = "pixelhook_extract_markdown"
@@ -116,6 +118,9 @@ class PixelhookExtractMarkdownTool(_PixelhookToolBase):
             parts.append(
                 f"[Truncated: showing the first {self.max_chars} of {len(markdown)} characters.]"
             )
+        summary = diagnostics_summary(record)
+        if summary:
+            parts.append(f"[Capture diagnostics: {summary}]")
         return "\n".join(parts)
 
 
@@ -133,8 +138,9 @@ class PixelhookScreenshotTool(_PixelhookToolBase):
     """Take a screenshot of a web page with Pixelhook.
 
     The tool result (the model sees it) is JSON with ``capture_id``, ``title``, ``final_url`` and
-    ``artifact_path`` (``/api/v1/captures/<id>/artifact``; downloading it needs the API key).
-    No image bytes are sent to the model.
+    ``artifact_path`` (``/api/v1/captures/<id>/artifact``; downloading it needs the API key), and
+    ``diagnostics_summary`` when the capture has something to report. No image bytes are sent to
+    the model.
 
     The tool uses ``response_format="content_and_artifact"``: when it is called with a tool call,
     the ``ToolMessage.artifact`` holds the same fields plus ``image_base64`` and ``mime_type``
@@ -176,6 +182,9 @@ class PixelhookScreenshotTool(_PixelhookToolBase):
             "device_profile": device_profile,
             "full_page": full_page,
         }
+        summary = diagnostics_summary(record)
+        if summary:
+            result["diagnostics_summary"] = summary
         artifact: dict[str, Any] = dict(result)
         if self.include_image:
             try:
