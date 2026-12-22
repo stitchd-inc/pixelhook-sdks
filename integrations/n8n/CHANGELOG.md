@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- New Pixelhook logo on the nodes and the credentials.
+
 ## 0.2.1
 
 - Capture > Create: the Stealth option's description and the README say stealth needs the URL

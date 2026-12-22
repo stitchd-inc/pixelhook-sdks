@@ -1,12 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
-  <defs>
-    <linearGradient id="ph-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#3B5BFF"/>
-      <stop offset="52%" stop-color="#624BFF"/>
-      <stop offset="100%" stop-color="#8B3DFF"/>
-    </linearGradient>
-  </defs>
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#ph-grad)"/>
-  <path fill-rule="evenodd" clip-rule="evenodd" d="M 178 112 L 302 112 C 366 112 404 148 394 206 C 385 264 338 302 272 302 L 204 302 L 201 312 L 124 312 Z M 232 170 L 216 244 L 272 244 C 302 244 322 228 326 206 C 330 184 314 170 286 170 Z" fill="#FFFFFF"/>
-  <path d="M 118 338 L 195 338 L 178 406 L 101 406 Z" fill="#C7C2FF"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512"><rect width="100" height="100" rx="20" fill="#52683F"/><path fill-rule="evenodd" fill="#FAF8F2" d="M26 24.60A2.6 2.6 0 0 1 28.60 22L57 22A17 17 0 0 1 74 39L74 48.80A2.2 2.2 0 0 1 71.80 51L61.20 51A1.2 1.2 0 0 0 60 52.20L60 62.30A2.2 2.2 0 0 1 57.80 64.50L43.70 64.50A1.2 1.2 0 0 0 42.50 65.70L42.50 75.80A2.2 2.2 0 0 1 40.30 78L28.20 78A2.2 2.2 0 0 1 26 75.80ZM44.10 36A1.6 1.6 0 0 0 42.50 37.60L42.50 45.90A1.6 1.6 0 0 0 44.10 47.50L53.40 47.50A1.6 1.6 0 0 0 55 45.90L55 39.40A3.4 3.4 0 0 0 51.60 36Z"/></svg>
