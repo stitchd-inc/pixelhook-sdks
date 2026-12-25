@@ -68,6 +68,10 @@ const cmp = await client.compare({ url: "https://example.com", profiles: ["deskt
 `submitAudit()` and `submitComparison()` take the same options object, with `SubmitOptions`
 (`idempotencyKey`) in place of the wait options.
 
+When the organization, project or API key requires zero retention, an audit needs `webhookUrl`
+(otherwise `400 ZERO_RETENTION_DELIVERY_REQUIRED`). The report goes there and is not stored:
+`audit()` then returns `zeroRetention: true` without `scores` and `findings`.
+
 To embed a screenshot in a page (`<img src>`), use a signed render URL: `createSignedRenderUrl()`
 signs it locally with a project render signing key (no network request), `signRenderUrl()` asks
 the API to sign it. It is the one synchronous, cached path.

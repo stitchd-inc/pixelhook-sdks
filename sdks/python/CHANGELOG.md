@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.2.2 (2026-12-25)
+
+- Documentation only: the `audit()` and `get_audit()` docstrings describe zero-retention audits. Their
+  report goes to `webhook_url` and is not stored, so `audit()` returns `zeroRetention: True` without
+  `scores` and `findings`.
+
 ## 3.2.1 (2026-12-21)
 
 Documentation only.

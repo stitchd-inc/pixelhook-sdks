@@ -18,7 +18,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-__version__ = "3.2.1"
+__version__ = "3.2.2"
 _CLIENT_ID = f"pixelhook-python/{__version__}"
 _DEFAULT_BASE_URL = "https://pixelhook.dev"
 
@@ -1537,7 +1537,9 @@ class PixelhookClient:
         return self._submit_job("/api/v1/audits", payload, idempotency_key)
 
     def get_audit(self, audit_id: str) -> dict[str, Any]:
-        """``{"audit": ...}``: the job status while queued or running, then the stored report."""
+        """``{"audit": ...}``: the job status while queued or running, then the stored report.
+        A zero-retention audit (``zeroRetention: True``) has no stored report: only the job
+        status."""
         return self._request(f"/api/v1/audits/{_quote(audit_id)}", "GET")
 
     def list_audits(self, project_id: str | None = None) -> dict[str, Any]:
@@ -1562,7 +1564,11 @@ class PixelhookClient:
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         """Run a website audit and wait for the report. A failed audit raises
-        ``PixelhookError``."""
+        ``PixelhookError``.
+
+        When the organization, project or API key requires zero retention, ``webhook_url`` is
+        required and receives the report. The result here then has ``zeroRetention: True`` and no
+        ``scores`` or ``findings``."""
         accepted = self.submit_audit(
             url,
             project_id=project_id,

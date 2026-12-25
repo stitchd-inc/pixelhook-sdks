@@ -1207,10 +1207,16 @@ export interface GetCaptureResponse {
   result?: CaptureResult;
 }
 
+/**
+ * A finished audit. The report of a zero-retention audit is not stored: it goes to `webhookUrl`, and
+ * `scores` and `findings` are not set here.
+ */
 export interface AuditReport {
   id: string;
   status: TerminalStatus | (string & {});
   projectId?: string;
+  /** `true` when the organization, project or API key requires zero retention. */
+  zeroRetention?: boolean;
   targetUrl?: string;
   scores?: Record<string, number>;
   findings?: unknown[];
@@ -1389,7 +1395,7 @@ export interface PixelhookClientConfig {
 }
 
 /** The SDK version, sent as `User-Agent` / `X-Pixelhook-Client: pixelhook-js/<version>`. */
-export const SDK_VERSION = "3.2.1";
+export const SDK_VERSION = "3.2.2";
 
 const CLIENT_ID = `pixelhook-js/${SDK_VERSION}`;
 const DEFAULT_BASE_URL = "https://pixelhook.dev";

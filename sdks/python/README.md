@@ -58,6 +58,10 @@ Audits, comparisons and flow runs work the same way: `audit()`, `compare()` and 
 for the result; `submit_audit()`, `submit_comparison()` and `start_flow_run()` return at once, and
 `get_audit()`, `get_comparison()` and `get_flow_run()` read the status.
 
+When the organization, project or API key requires zero retention, an audit needs `webhook_url`
+(otherwise `400 ZERO_RETENTION_DELIVERY_REQUIRED`). The report goes there and is not stored:
+`audit()` then returns `zeroRetention: True` without `scores` and `findings`.
+
 To embed a screenshot in a page (`<img src>`), use a signed render URL:
 `create_signed_render_url()` signs it locally with a project render signing key (no network
 request), `sign_render_url()` asks the API to sign it. It is the one synchronous, cached path.

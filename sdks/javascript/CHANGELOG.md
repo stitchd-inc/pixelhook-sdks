@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.2.2 (2026-12-25)
+
+- `AuditReport` has `zeroRetention`. The report of a zero-retention audit goes to `webhookUrl` and is
+  not stored, so `audit()` returns it without `scores` and `findings`.
+
 ## 3.2.1 (2026-12-21)
 
 Documentation only.
