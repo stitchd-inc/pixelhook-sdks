@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.3.0 (2026-12-27)
+
+- New capture format `accessibility` (+1 credit): checks the rendered page against WCAG 2.2 A and AA.
+  The result is `extractedJson.accessibility` (`outputs.accessibility` in webhooks), with the new types
+  `AccessibilityResult`, `AccessibilityProblem` and `AccessibilityImpact`. Flows accept it too. An API
+  key made before this format existed does not allow it: create a new key.
+- `AuditReport` has `zeroRetention`. The report of a zero-retention audit goes to `webhookUrl` and is
+  not stored, so `audit()` returns it without `scores` and `findings`.
+
 ## 3.2.1 (2026-12-21)
 
 Documentation only.

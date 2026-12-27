@@ -209,6 +209,9 @@ export async function readmeExamples(apiKey: string, rawBody: string, headers: H
   const bbox = prices?.price[0]?.bbox;
   const archive = await client.capture({ url: "https://example.com", formats: ["mhtml"] });
   const mhtml: Uint8Array = await client.downloadArtifact(archive.id, "mhtml");
+  const checked = await client.capture({ url: "https://example.com", formats: ["accessibility"] });
+  const worst: string | undefined =
+    checked.extractedJson?.accessibility?.violations[0]?.nodes[0]?.selector;
   await client.capture({
     url: "https://intranet.example.com/report",
     httpAuth: { username: "reporter", password: "pw" },
@@ -221,7 +224,7 @@ export async function readmeExamples(apiKey: string, rawBody: string, headers: H
     failOn4xx: true,
     waitUntil: "domcontentloaded",
   });
-  void [warnings2, httpStatus, ogImage, fontCount, bbox, mhtml];
+  void [warnings2, httpStatus, ogImage, fontCount, bbox, mhtml, worst];
 
   // Locally signed render URLs.
   const local = await createSignedRenderUrl(

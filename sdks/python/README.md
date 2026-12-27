@@ -58,6 +58,10 @@ Audits, comparisons and flow runs work the same way: `audit()`, `compare()` and 
 for the result; `submit_audit()`, `submit_comparison()` and `start_flow_run()` return at once, and
 `get_audit()`, `get_comparison()` and `get_flow_run()` read the status.
 
+When the organization, project or API key requires zero retention, an audit needs `webhook_url`
+(otherwise `400 ZERO_RETENTION_DELIVERY_REQUIRED`). The report goes there and is not stored:
+`audit()` then returns `zeroRetention: True` without `scores` and `findings`.
+
 To embed a screenshot in a page (`<img src>`), use a signed render URL:
 `create_signed_render_url()` signs it locally with a project render signing key (no network
 request), `sign_render_url()` asks the API to sign it. It is the one synchronous, cached path.
@@ -167,10 +171,22 @@ request is charged only for the formats it delivered. Besides the general codes,
 
 `submit_capture()` / `capture()` and `capture_batch()` take the same options (snake_case; sent as
 the API's camelCase names). Formats: `png`, `jpeg`, `avif`, `webp`, `tiff`, `gif`, `pdf`, `video`,
-`html`, `mhtml`, `markdown`, `text`, `metadata`, `elements`, `json`, `audit` (`CAPTURE_FORMATS`).
+`html`, `mhtml`, `markdown`, `text`, `metadata`, `elements`, `json`, `audit`, `accessibility`
+(`CAPTURE_FORMATS`).
 Request at most one image format per capture: the API refuses two or more with 400
 `VALIDATION_ERROR`. WebP images are at most 16,383 device pixels and AVIF 16,384 on each side;
 taller pages are scaled down with a warning (use `png` or `jpeg` for full resolution).
+
+`accessibility` runs axe-core on the rendered page and lists its WCAG 2.2 A and AA problems by impact,
+with the elements that have them (+1 credit). `needsReview` has what a person must decide. Content
+inside iframes is not checked. An API key made before this format existed does not allow it: create a
+new key.
+
+```python
+record = client.capture(url="https://example.com", formats=["accessibility"])
+for problem in record["extractedJson"]["accessibility"]["violations"]:
+    print(problem["impact"], problem["rule"], problem["nodes"][0]["selector"])
+```
 
 | Group              | Options                                                                                                                                                                 |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -28,7 +28,7 @@ The Pixelhook node uses the **Pixelhook API** credential.
 
 | Field    | Value                                                                                   |
 | -------- | --------------------------------------------------------------------------------------- |
-| API Key  | A project API key, `pl_live_...` or `pl_agent_...`. Create it in the Pixelhook dashboard. |
+| API Key  | A project API key (`pl_live_...`). Create it in the Pixelhook dashboard.                   |
 | Base URL | `https://pixelhook.dev`. Change it only for a staging or self-hosted Pixelhook.           |
 
 API keys belong to one project. All captures, flows and jobs that the node creates or reads are in that project.
@@ -52,7 +52,7 @@ The node sends the key as `Authorization: Bearer <key>` and identifies itself wi
 **Create** fields:
 
 - **Source**: URL or HTML.
-- **Formats**: any of PNG, JPEG, AVIF, WebP, TIFF, GIF, PDF, Video, HTML, MHTML, Markdown, Text, Metadata, Elements and JSON. Choose at most one image format. The JSON format needs `extractSelectors` in **Additional Options (JSON)**.
+- **Formats**: any of PNG, JPEG, AVIF, WebP, TIFF, GIF, PDF, Video, HTML, MHTML, Markdown, Text, Metadata, Elements, JSON and Accessibility. Choose at most one image format. The JSON format needs `extractSelectors` in **Additional Options (JSON)**. Accessibility adds 1 credit and needs an API key made after the format was added.
 - **Device**: `desktop`, `desktop_1440p`, `desktop_4k`, `laptop`, `ipad_pro`, `iphone_15_pro` or `pixel_8`.
 - **Full Page**: capture the whole scrollable page.
 - **Wait for Completion** (default on): the node polls the capture every 1 to 5 seconds until it finishes or **Timeout (Seconds)** passes (default 120).
