@@ -25,7 +25,7 @@ module.exports = {
       type: 'password',
       required: true,
       helpText:
-        'A Pixelhook project key (`pl_live_...`) or agent key (`pl_agent_...`). Create one in the [Pixelhook dashboard](https://pixelhook.dev). The key belongs to one project, and the app works in that project.',
+        'A Pixelhook API key (`pl_live_...`). Create one in the [Pixelhook dashboard](https://pixelhook.dev). The key belongs to one project, and the app works in that project.',
     },
   ],
 };

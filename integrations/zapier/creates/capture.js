@@ -11,7 +11,7 @@ const {
 
 const FORMATS = [
   'png', 'jpeg', 'webp', 'avif', 'tiff', 'gif', 'pdf', 'video', 'html', 'mhtml',
-  'markdown', 'text', 'metadata', 'elements', 'json',
+  'markdown', 'text', 'metadata', 'elements', 'json', 'accessibility',
 ];
 const DEVICE_PROFILES = [
   'desktop', 'desktop_1440p', 'desktop_4k', 'laptop', 'ipad_pro', 'iphone_15_pro', 'pixel_8',
@@ -115,7 +115,7 @@ module.exports = {
         default: 'png',
         choices: FORMATS,
         helpText:
-          'What to produce. At most one image format (png, jpeg, webp, avif, tiff, gif). Each format costs credits.',
+          'What to produce. At most one image format (png, jpeg, webp, avif, tiff, gif). Most formats add no credits; video and accessibility do.',
       },
       {
         key: 'deviceProfile',

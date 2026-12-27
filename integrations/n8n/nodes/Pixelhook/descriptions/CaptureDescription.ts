@@ -91,6 +91,11 @@ export const captureFields: INodeProperties[] = [
 		name: 'formats',
 		type: 'multiOptions',
 		options: [
+			{
+				name: 'Accessibility',
+				value: 'accessibility',
+				description: 'WCAG 2.2 A and AA problems of the page, by impact. Adds 1 credit.',
+			},
 			{ name: 'AVIF', value: 'avif' },
 			{
 				name: 'Elements',

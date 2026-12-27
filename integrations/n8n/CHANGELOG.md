@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Capture > Create: new format **Accessibility** (1 extra credit), the WCAG 2.2 A and AA problems of the page. An API key made before this format existed does not allow it: create a new key.
+- The credential's description no longer mentions agent keys. Pixelhook has one kind of API key now, and existing agent keys keep working.
+
 ## 0.2.2
 
 - New Pixelhook logo on the nodes and the credentials.

@@ -175,10 +175,26 @@ request is charged only for the formats it delivered. Besides the general codes,
 
 `CaptureOptions` (single captures) and `BatchCaptureOptions` (batches) share every output option
 (`CaptureRenderOptions`). Formats: `png`, `jpeg`, `avif`, `webp`, `tiff`, `gif`, `pdf`, `video`,
-`html`, `mhtml`, `markdown`, `text`, `metadata`, `elements`, `json`, `audit` (`CAPTURE_FORMATS`).
+`html`, `mhtml`, `markdown`, `text`, `metadata`, `elements`, `json`, `audit`, `accessibility`
+(`CAPTURE_FORMATS`).
 Request at most one image format per capture: the API refuses two or more with 400
 `VALIDATION_ERROR`. WebP images are at most 16,383 device pixels and AVIF 16,384 on each side;
 taller pages are scaled down with a warning (use `png` or `jpeg` for full resolution).
+
+`accessibility` runs axe-core on the rendered page and lists its WCAG 2.2 A and AA problems by impact,
+with the elements that have them (+1 credit). `needsReview` has what a person must decide. Content
+inside iframes is not checked. An API key made before this format existed does not allow it: create a
+new key.
+
+```ts
+const { extractedJson } = await client.capture({
+  url: "https://example.com",
+  formats: ["accessibility"],
+});
+for (const problem of extractedJson?.accessibility?.violations ?? []) {
+  console.log(problem.impact, problem.rule, problem.nodes[0]?.selector);
+}
+```
 
 | Group              | Options                                                                                                                                                       |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |

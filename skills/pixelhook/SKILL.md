@@ -11,8 +11,7 @@ Pixelhook (`https://pixelhook.dev`) is a developer- and AI-agent-first website c
 
 All API and MCP requests authenticate with a bearer API key created in the Pixelhook dashboard (`https://pixelhook.dev`):
 
-- Standard project key: `pl_live_...`
-- Scoped AI agent key (supports per-request and monthly credit caps): `pl_agent_...`
+- Project API key: `pl_live_...` (works with REST and MCP; supports tool and format scopes, and per-request and monthly credit caps)
 
 Store the key in an environment variable (`PIXELHOOK_API_KEY`) — never hardcode it in source files.
 
@@ -117,7 +116,7 @@ curl -sS -X POST https://pixelhook.dev/api/v1/captures \
 ### 3. Privacy: Zero-Retention & PII Redaction
 
 - Set `"zeroRetention": true` to avoid persisting URLs, payloads, or captured artifacts in Pixelhook storage. Nothing is stored, so also set `"webhookUrl"` or `"byosUploadUrl"` to receive the result (otherwise the request fails with `400 ZERO_RETENTION_DELIVERY_REQUIRED`).
-- Set `"redaction": { "emails": true, "phones": true, "creditCards": true, "tokens": true, "maskSelectors": [".ssn"] }` to redact sensitive data across screenshots, PDFs, HTML/Markdown, and metadata before output.
+- Set `"redaction": { "emails": true, "phones": true, "creditCards": true, "tokens": true, "maskSelectors": [".ssn"] }` to redact sensitive data across screenshots, PDFs, HTML/Markdown, and metadata before output. Paid plans (Starter and up); Free gets `403 PLAN_UPGRADE_REQUIRED`.
 - Set `"byosUploadUrl": "<presigned S3/R2/GCS PUT URL>"` to stream artifacts straight to your own bucket.
 
 ### 4. Interactive Capture Flows with Plain-Text Steps
@@ -153,7 +152,7 @@ Then run it anytime with `POST /api/v1/flows/:flowId/run` (or `pixelhook_run_flo
 
 ### 5. Cached Signed Render URLs (Embeddable Images & PDFs)
 
-This is the one synchronous path, built for `<img src>` embeds. Generate an HMAC-signed, cache-backed `GET /api/v1/render` URL (`0 credits` on cache HIT, optional `redaction` on Pro+):
+This is the one synchronous path, built for `<img src>` embeds. Generate an HMAC-signed, cache-backed `GET /api/v1/render` URL (`0 credits` on cache HIT, optional `redaction` on paid plans):
 
 ```bash
 curl -sS -X POST https://pixelhook.dev/api/v1/render/sign \
@@ -207,7 +206,7 @@ res = client.capture(url="https://example.com", formats=["png", "markdown"], ful
 
 ## Agent Best Practices
 
-1. **Bundle formats in one call**: Request `["png", "markdown", "metadata"]` in a single `pixelhook_capture` call instead of calling the endpoint three times — it navigates once and saves latency and credits.
+1. **Bundle formats in one call**: Request `["png", "markdown", "metadata"]` in a single `pixelhook_capture` call instead of calling the endpoint three times — it navigates once and saves latency and credits. Add `"accessibility"` (+1 credit) for the WCAG 2.2 problems of the page and the elements that have them.
 2. **Estimate before heavy jobs**: Call `pixelhook_estimate_cost` before multi-page crawls or video captures when operating under a tight credit cap.
 3. **Prefer `instruction` steps for flows**: Use `{ "type": "instruction", "instruction": "click Sign in" }` unless you already know a stable `data-testid` selector.
 4. **Poll, don't block**: Captures, audits and flow runs return an id first. Poll every few seconds with the matching `pixelhook_get_*` tool (or GET route) instead of resubmitting.

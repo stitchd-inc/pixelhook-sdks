@@ -18,7 +18,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-__version__ = "3.2.2"
+__version__ = "3.3.0"
 _CLIENT_ID = f"pixelhook-python/{__version__}"
 _DEFAULT_BASE_URL = "https://pixelhook.dev"
 
@@ -28,6 +28,7 @@ _DEFAULT_WAIT_TIMEOUT = 600.0
 #: Every capture format. One capture produces one image: request at most one image format
 #: (the API refuses several with VALIDATION_ERROR). ``mhtml`` is an MHTML web archive
 #: (``multipart/related``), downloaded with ``download_artifact(id, kind="mhtml")``.
+#: ``accessibility`` checks the rendered page against WCAG 2.2 A and AA (+1 credit).
 CAPTURE_FORMATS = (
     "png",
     "jpeg",
@@ -45,6 +46,7 @@ CAPTURE_FORMATS = (
     "elements",
     "json",
     "audit",
+    "accessibility",
 )
 
 #: Resource types ``block_resources`` accepts (Chromium / Playwright resource type names).
@@ -932,6 +934,8 @@ class PixelhookClient:
         ``webhook_url``. Zero-retention captures need ``webhook_url`` or ``byos_upload_url``.
 
         ``formats``: see :data:`CAPTURE_FORMATS`. ``wait_ms`` accepts up to 30000.
+        ``"accessibility"`` (+1 credit) puts ``counts``, ``violations`` and ``needsReview`` in the
+        record's ``extractedJson["accessibility"]``.
 
         Failure conditions (the capture fails with 0 credits, see :data:`CAPTURE_ERROR_CODES`):
         ``fail_on_4xx`` / ``fail_on_5xx`` (main document status), ``fail_if_selector_missing``,
@@ -1660,7 +1664,7 @@ class PixelhookClient:
     def get_webhook_signing_secret(self, project_id: str) -> dict[str, Any]:
         """The project's webhook signing secret (``signingSecret``), used for webhooks sent
         without their own ``webhook_secret``. Needs a project admin's dashboard session token
-        (``sess_...``) as ``api_key``: API and agent keys get 403 ``FORBIDDEN_ADMIN_ACTION``."""
+        (``sess_...``) as ``api_key``: API keys get 403 ``FORBIDDEN_ADMIN_ACTION``."""
         return self._request(f"/api/v1/projects/{_quote(project_id)}/webhook-signing-secret", "GET")
 
     def rotate_webhook_signing_secret(self, project_id: str) -> dict[str, Any]:

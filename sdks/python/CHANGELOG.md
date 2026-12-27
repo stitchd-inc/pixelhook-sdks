@@ -1,8 +1,11 @@
 # Changelog
 
-## 3.2.2 (2026-12-25)
+## 3.3.0 (2026-12-27)
 
-- Documentation only: the `audit()` and `get_audit()` docstrings describe zero-retention audits. Their
+- New capture format `accessibility` (+1 credit): checks the rendered page against WCAG 2.2 A and AA.
+  The result is `extractedJson["accessibility"]` (`outputs["accessibility"]` in webhooks). Flows accept
+  it too. An API key made before this format existed does not allow it: create a new key.
+- The `audit()` and `get_audit()` docstrings describe zero-retention audits. Their
   report goes to `webhook_url` and is not stored, so `audit()` returns `zeroRetention: True` without
   `scores` and `findings`.
 

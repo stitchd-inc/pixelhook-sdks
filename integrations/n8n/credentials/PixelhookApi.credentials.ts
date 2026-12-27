@@ -26,7 +26,7 @@ export class PixelhookApi implements ICredentialType {
 			default: '',
 			placeholder: 'pl_live_...',
 			description:
-				"A project API key (pl_live_... or pl_agent_...). Create one in the Pixelhook dashboard under your project's API keys.",
+				"A project API key (pl_live_...). Create one in the Pixelhook dashboard under your project's API keys.",
 		},
 		{
 			displayName: 'Base URL',

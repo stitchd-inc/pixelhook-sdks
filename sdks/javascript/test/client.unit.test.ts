@@ -189,7 +189,9 @@ describe("request building", () => {
   });
 
   it("exposes the format and resource type lists", () => {
-    expect(CAPTURE_FORMATS).toEqual(expect.arrayContaining(["webp", "tiff", "gif", "mhtml"]));
+    expect(CAPTURE_FORMATS).toEqual(
+      expect.arrayContaining(["webp", "tiff", "gif", "mhtml", "accessibility"]),
+    );
     expect(BLOCKABLE_RESOURCE_TYPES).toContain("font");
     expect(MANAGED_PROXY_COUNTRIES).toEqual(expect.arrayContaining(["us", "de", "jp"]));
   });

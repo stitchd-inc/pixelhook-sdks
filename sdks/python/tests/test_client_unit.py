@@ -1003,6 +1003,9 @@ class ModuleSurfaceTests(unittest.TestCase):
         ):
             self.assertTrue(hasattr(pixelhook, name), name)
 
+    def test_accessibility_is_a_capture_format(self) -> None:
+        self.assertIn("accessibility", pixelhook.CAPTURE_FORMATS)
+
     def test_zero_runtime_dependencies(self) -> None:
         import ast
 

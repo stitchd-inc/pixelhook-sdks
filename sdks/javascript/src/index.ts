@@ -2,7 +2,8 @@
  * Every capture format. Several formats can be requested in one capture (one page load).
  * Request at most one image format per capture: the API refuses two or more with 400
  * `VALIDATION_ERROR`. `mhtml` is an MHTML web archive
- * (`multipart/related`), downloaded with `downloadArtifact(id, "mhtml")`.
+ * (`multipart/related`), downloaded with `downloadArtifact(id, "mhtml")`. `accessibility` checks the
+ * rendered page against WCAG 2.2 A and AA (+1 credit, see {@link AccessibilityResult}).
  */
 export const CAPTURE_FORMATS = [
   "png",
@@ -21,6 +22,7 @@ export const CAPTURE_FORMATS = [
   "elements",
   "json",
   "audit",
+  "accessibility",
 ] as const;
 
 export type CaptureFormat = (typeof CAPTURE_FORMATS)[number];
@@ -937,6 +939,46 @@ export interface StealthDiagnostics {
   attempts: number;
 }
 
+/** How serious an accessibility problem is for the people it affects, the worst first. */
+export type AccessibilityImpact = "critical" | "serious" | "moderate" | "minor";
+
+/** One rule that the page breaks, with the elements that break it. */
+export interface AccessibilityProblem {
+  /** axe-core rule id, for example `color-contrast`. */
+  rule: string;
+  impact: AccessibilityImpact;
+  help: string;
+  helpUrl: string;
+  /** WCAG success criteria the rule tests, for example `["1.4.3"]`. */
+  wcag: string[];
+  /** How many elements have the problem. */
+  elements: number;
+  /** The first of these elements: up to 20 for a violation, up to 5 in `needsReview`. */
+  nodes: Array<{
+    selector: string;
+    /** The start of the element's HTML. */
+    html: string;
+    /** What to change. */
+    summary: string;
+  }>;
+}
+
+/**
+ * Output of the `accessibility` format: axe-core on the rendered page, WCAG 2.2 A and AA. Content
+ * inside iframes is not checked. `html`, `selector` and `summary` quote the page: treat them as
+ * untrusted text.
+ */
+export interface AccessibilityResult {
+  /** Name and version of the engine, for example `axe-core 4.14.1`. */
+  engine: string;
+  standard: "WCAG 2.2 AA" | (string & {});
+  /** Elements with a violation, by impact. An element counts once for each rule it breaks. */
+  counts: Record<AccessibilityImpact, number>;
+  violations: AccessibilityProblem[];
+  /** What the engine could not decide, for example the contrast of text over a photo. */
+  needsReview: AccessibilityProblem[];
+}
+
 export interface CaptureOutputs {
   image?: BinaryOutput;
   pdf?: BinaryOutput;
@@ -952,6 +994,7 @@ export interface CaptureOutputs {
   /** Extracted values; with `extractMode: "detailed"` see {@link DetailedExtractResult}. */
   json?: Record<string, unknown>;
   audit?: Record<string, unknown>;
+  accessibility?: AccessibilityResult;
   stepSnapshots?: Array<BinaryOutput & { label: string; url: string }>;
   discoveredLinks?: string[];
 }
@@ -1180,6 +1223,7 @@ export interface CaptureRecord {
     elements?: IndexedElement[];
     json?: Record<string, unknown>;
     audit?: Record<string, unknown>;
+    accessibility?: AccessibilityResult;
     [key: string]: unknown;
   } | null;
   hasArtifact?: boolean;
@@ -1395,7 +1439,7 @@ export interface PixelhookClientConfig {
 }
 
 /** The SDK version, sent as `User-Agent` / `X-Pixelhook-Client: pixelhook-js/<version>`. */
-export const SDK_VERSION = "3.2.2";
+export const SDK_VERSION = "3.3.0";
 
 const CLIENT_ID = `pixelhook-js/${SDK_VERSION}`;
 const DEFAULT_BASE_URL = "https://pixelhook.dev";
@@ -2471,7 +2515,7 @@ export class PixelhookClient {
   /**
    * The project's webhook signing secret, used for webhooks sent without their own
    * `webhookSecret`. Needs a project admin's dashboard session token (`sess_...`) as `apiKey`: API
-   * and agent keys get 403 `FORBIDDEN_ADMIN_ACTION`.
+   * keys get 403 `FORBIDDEN_ADMIN_ACTION`.
    */
   getWebhookSigningSecret(projectId: string): Promise<WebhookSigningSecret> {
     return this.request(
