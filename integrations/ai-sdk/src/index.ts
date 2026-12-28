@@ -75,9 +75,9 @@ export interface CapturePdfInput {
 
 export interface ExtractMarkdownOutput {
   captureId: string;
-  /** The final URL after redirects, else the requested URL. */
+  /** The final URL after redirects, else the requested URL. The model gets it wrapped too. */
   url: string;
-  /** Page title. Untrusted: it comes from the page. */
+  /** Page title. Untrusted: it comes from the page. The model gets it wrapped in delimiters. */
   title: string | null;
   /** The page's Markdown, wrapped in `<untrusted_page_content>` delimiters. */
   markdown: string;
@@ -96,9 +96,9 @@ export interface ExtractMarkdownOutput {
 
 export interface CaptureFileOutput {
   captureId: string;
-  /** Page title. Untrusted: it comes from the page. */
+  /** Page title. Untrusted: it comes from the page. The model gets it wrapped in delimiters. */
   title: string | null;
-  /** The final URL after redirects, else the requested URL. */
+  /** The final URL after redirects, else the requested URL. The model gets it wrapped too. */
   finalUrl: string;
   /** API path of the stored file. Download it with the API key, or with `client.downloadArtifact()`. */
   artifactPath: string;
@@ -146,10 +146,24 @@ function resolveClient(options: PixelhookToolsOptions): PixelhookToolsClient {
   );
 }
 
-/** Wrap page content in delimiters; a closing delimiter inside the page is defused. */
+/**
+ * Wrap page content in delimiters. Opening and closing delimiters inside the page are defused, in
+ * any letter case and with any spaces or attributes (the same rule as Pixelhook's MCP server).
+ */
 export function wrapUntrusted(text: string): string {
-  const closing = `</${UNTRUSTED_TAG}>`;
-  return `<${UNTRUSTED_TAG}>\n${text.split(closing).join(`&lt;/${UNTRUSTED_TAG}>`)}\n${closing}`;
+  const safe = text.replace(new RegExp(`</?${UNTRUSTED_TAG}`, "gi"), (tag) =>
+    tag.replace("<", "&lt;"),
+  );
+  return `<${UNTRUSTED_TAG}>\n${safe}\n</${UNTRUSTED_TAG}>`;
+}
+
+/** A tool output as the model sees it: the page decides its title and final URL, so wrap them. */
+function modelJson<T extends { title: string | null }>(output: T, urlKey: keyof T & string) {
+  return {
+    ...output,
+    title: output.title === null ? null : wrapUntrusted(output.title),
+    [urlKey]: wrapUntrusted(String(output[urlKey])),
+  };
 }
 
 /** API path of a capture's stored artifact. */
@@ -231,7 +245,8 @@ export function pixelhookTools(options: PixelhookToolsOptions = {}): PixelhookTo
       if (err instanceof PixelhookError) {
         const code = err.code ?? String(err.status || "ERROR");
         throw new PixelhookError(
-          `Pixelhook capture failed (${code}): ${err.message}`,
+          // The message can quote the page. `err.body` keeps the API's error as it came.
+          `Pixelhook capture failed (${code}): ${wrapUntrusted(err.message)}`,
           err.status,
           err.code,
           err.body,
@@ -274,6 +289,7 @@ export function pixelhookTools(options: PixelhookToolsOptions = {}): PixelhookTo
       }
       return withDiagnostics(output, record);
     },
+    toModelOutput: ({ output }) => ({ type: "json", value: modelJson(output, "url") }),
   });
 
   const captureScreenshot = tool({
@@ -317,14 +333,15 @@ export function pixelhookTools(options: PixelhookToolsOptions = {}): PixelhookTo
       return output;
     },
     toModelOutput: ({ output }) => {
-      if (!output.image) return { type: "json", value: { ...output } };
       const { image, ...rest } = output;
+      const value = modelJson(rest, "finalUrl");
+      if (!image) return { type: "json", value };
       return {
         type: "content",
         // no-deprecated misreads `type` here: these are the current (non-deprecated) part shapes.
         value: [
           // eslint-disable-next-line @typescript-eslint/no-deprecated
-          { type: "text", text: JSON.stringify(rest) },
+          { type: "text", text: JSON.stringify(value) },
           // eslint-disable-next-line @typescript-eslint/no-deprecated
           { type: "file", mediaType: output.mediaType, data: { type: "data", data: image.base64 } },
         ],
@@ -351,6 +368,7 @@ export function pixelhookTools(options: PixelhookToolsOptions = {}): PixelhookTo
         record,
       );
     },
+    toModelOutput: ({ output }) => ({ type: "json", value: modelJson(output, "finalUrl") }),
   });
 
   return { extractMarkdown, captureScreenshot, capturePdf };
