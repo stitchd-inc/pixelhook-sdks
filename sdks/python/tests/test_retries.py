@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import socket
+import time
 import unittest
 import urllib.error
 from datetime import datetime, timezone
@@ -184,6 +185,29 @@ class IdempotentRetryTests(RetryTestCase):
         self.opener.queue_bytes(b"\x89PNG")
         self.assertEqual(self.client.download_artifact("cap_1"), b"\x89PNG")
         self.assertEqual(len(self.opener.requests), 2)
+
+    def test_wait_does_not_sleep_past_its_limit(self) -> None:
+        self.opener.queue_http_error(429, "{}", {"Retry-After": "6"})
+        with self.assertRaises(PixelhookError) as ctx:
+            self.client.wait_for_capture("cap_1", wait_timeout=1.0)
+        self.assertEqual((ctx.exception.code, ctx.exception.status), ("JOB_TIMEOUT", 0))
+        self.assertEqual(self.delays, [])
+        self.assertLessEqual(self.opener.timeouts[0], 1.001)
+
+    def test_wait_reports_job_timeout_when_a_poll_hangs(self) -> None:
+        def hang(_req: object) -> None:
+            time.sleep(0.03)
+            raise socket.timeout("timed out")
+
+        self.opener._responses.append(hang)  # type: ignore[arg-type]
+        with self.assertRaises(PixelhookError) as ctx:
+            self.client.wait_for_capture("cap_1", wait_timeout=0.02)
+        self.assertEqual(ctx.exception.code, "JOB_TIMEOUT")
+
+    def test_zero_wait_polls_once(self) -> None:
+        self.opener.queue_json({"capture": {"id": "cap_1", "status": "completed"}})
+        self.assertEqual(self.client.wait_for_capture("cap_1", wait_timeout=0)["id"], "cap_1")
+        self.assertEqual(self.opener.timeouts, [60])
 
     def test_polling_helpers_retry_their_gets(self) -> None:
         self.opener.queue_json({"id": "cap_1", "status": "queued"}, 202)

@@ -78,6 +78,24 @@ describe("createSignedRenderUrl", () => {
     expect(new URL(out.signedUrl).searchParams.get("sig")).toBe(VECTOR.sig);
   });
 
+  it("refuses values the server always refuses", async () => {
+    const sign = (options: object, creds: object = {}) =>
+      createSignedRenderUrl(
+        { url: VECTOR.url, now: NOW, ...options },
+        { ...credentials, ...creds },
+      );
+    await expect(sign({ url: "https://example.com/?a=1|2" })).rejects.toThrow(/%7C/);
+    await expect(sign({ deviceProfile: "desktop|1" })).rejects.toThrow(/deviceProfile/);
+    await expect(sign({}, { projectId: "proj|1" })).rejects.toThrow(/projectId/);
+    const base = "https://example.com/";
+    const url = base + "a".repeat(2000 - base.length);
+    await expect(sign({ url })).resolves.toHaveProperty("signedUrl");
+    await expect(sign({ url: `${url}a` })).rejects.toThrow(/at most 2000/);
+    await expect(sign({ url: "https://example.com/?a=1%7C2" })).resolves.toHaveProperty(
+      "signedUrl",
+    );
+  });
+
   it("defaults the expiry to 30 days from now", async () => {
     const out = await createSignedRenderUrl({ url: VECTOR.url, now: NOW }, credentials);
     expect(out.exp).toBe(NOW / 1000 + 30 * 86400);

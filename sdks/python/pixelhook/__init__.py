@@ -16,9 +16,9 @@ import urllib.request
 import uuid
 from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Any, Callable, NamedTuple
 
-__version__ = "3.3.0"
+__version__ = "3.4.0"
 _CLIENT_ID = f"pixelhook-python/{__version__}"
 _DEFAULT_BASE_URL = "https://pixelhook.dev"
 
@@ -147,7 +147,10 @@ def _origin(url: str) -> tuple[str, str, int | None]:
 
 
 def _quote(segment: str) -> str:
-    """Percent-encode a single path segment (``/``, ``?`` and ``#`` included)."""
+    """Percent-encode a single path segment (``/``, ``?`` and ``#`` included). An empty, ``.`` or
+    ``..`` id is refused: the request could go to another endpoint."""
+    if segment in ("", ".", ".."):
+        raise ValueError('An id must not be empty, "." or ".."')
     return urllib.parse.quote(segment, safe="")
 
 
@@ -217,13 +220,17 @@ def verify_webhook_signature(
     if not secret or payload is None or timestamp is None:
         return False
     ts_text = str(timestamp).strip()
-    if not ts_text.isdigit() or len(ts_text) > 12:
+    # isdigit() alone also accepts digits such as "\u00b2" and "\u0663".
+    if not (ts_text.isascii() and ts_text.isdigit()) or len(ts_text) > 12:
         return False
     provided = _parse_signature(signature)
     if provided is None:
         return False
     if isinstance(payload, str):
-        payload = payload.encode("utf-8")
+        try:
+            payload = payload.encode("utf-8")
+        except UnicodeEncodeError:  # a lone surrogate: not a body Pixelhook sent
+            return False
     if not _hmac_matches(secret, ts_text.encode("ascii") + b"." + payload, provided):
         return False
     if tolerance_seconds:
@@ -303,6 +310,14 @@ class PixelhookConnectionError(PixelhookError):
         self.cause = cause
 
 
+class _Deadline(NamedTuple):
+    """The end of a wait: requests and retry delays stop at ``at`` (``time.monotonic()``) and
+    raise ``error``."""
+
+    at: float
+    error: PixelhookError
+
+
 def _is_timeout(exc: BaseException) -> bool:
     if isinstance(exc, (socket.timeout, TimeoutError)):
         return True
@@ -330,7 +345,7 @@ def _parse_retry_after(value: Any, now: float | None = None) -> float | None:
     text = str(value).strip()
     if not text:
         return None
-    if text.replace(".", "", 1).isdigit():
+    if text.isascii() and text.replace(".", "", 1).isdigit():
         return min(float(text), _MAX_RETRY_AFTER)
     try:
         when = email.utils.parsedate_to_datetime(text)
@@ -362,6 +377,7 @@ _RENDER_REDACT_KEYS = (
 )
 _DEFAULT_RENDER_EXPIRY = 30 * 86_400
 _MAX_RENDER_EXPIRY = 400 * 86_400
+_MAX_RENDER_URL_LENGTH = 2000
 
 
 def _check_int(name: str, value: Any, low: int, high: int) -> int:
@@ -374,6 +390,12 @@ def _check_str(name: str, value: Any) -> str:
     if not isinstance(value, str) or not value:
         raise ValueError(f"{name} must be a non-empty string")
     return value
+
+
+def _check_no_separator(name: str, value: str) -> None:
+    """The API joins the signed fields with ``|``, so it refuses a URL with one inside a field."""
+    if "|" in value:
+        raise ValueError(f'{name} must not contain "|" (percent-encode it as %7C)')
 
 
 def create_signed_render_url(
@@ -408,6 +430,7 @@ def create_signed_render_url(
     spend your project's credits. Rotating the key invalidates every URL signed with the old one.
     """
     _check_str("project_id", project_id)
+    _check_no_separator("project_id", project_id)
     _check_str("key_id", key_id)
     _check_str("signing_secret", signing_secret)
     if key_id.startswith("prs_"):
@@ -415,12 +438,17 @@ def create_signed_render_url(
     base = _validate_base_url(base_url)
 
     _check_str("url", url)
+    _check_no_separator("url", url)
+    # Counted in UTF-16 units, like the API does.
+    if len(url.encode("utf-16-le", "surrogatepass")) // 2 > _MAX_RENDER_URL_LENGTH:
+        raise ValueError(f"url must be at most {_MAX_RENDER_URL_LENGTH} characters")
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
         raise ValueError("url must be an absolute http:// or https:// URL")
     if format not in _RENDER_FORMATS:
         raise ValueError("format must be png, jpeg, avif or pdf")
     _check_str("device_profile", device_profile)
+    _check_no_separator("device_profile", device_profile)
     if color_scheme not in ("light", "dark"):
         raise ValueError("color_scheme must be light or dark")
     _check_int("cache_ttl", cache_ttl, 0, 2_592_000)
@@ -624,10 +652,29 @@ def _signing_key(value: Mapping[str, Any] | None) -> dict[str, str] | None:
     return key
 
 
+def _validate_api_key(api_key: Any) -> str:
+    """The key without surrounding whitespace. A key that cannot go in a header is refused here,
+    with a message that leaves it out: ``http.client`` would quote the whole header, key included,
+    in its error."""
+    key = api_key.strip() if isinstance(api_key, str) else ""
+    if not key:
+        raise ValueError("PixelhookClient requires an api_key")
+    if not all("!" <= char <= "~" for char in key):
+        raise ValueError(
+            "PixelhookClient api_key contains a space, line break or other character that API "
+            "keys never have"
+        )
+    return key
+
+
 class PixelhookClient:
     """Pixelhook API client.
 
-    ``timeout`` (seconds, default 60) applies to each attempt. ``max_retries`` (default 2, ``0``
+    Spaces and line breaks around ``api_key`` (for example from a secret file) are removed.
+
+    ``timeout`` (seconds, default 60) applies to each attempt. It limits every wait on the
+    connection (connecting, and each read of the response), not the attempt as a whole: a response
+    that keeps arriving slowly can take longer. ``max_retries`` (default 2, ``0``
     disables) retries failed requests: GET and DELETE on network errors, timeouts and HTTP 408,
     429, 500, 502, 503 and 504. Job submissions (captures, batches, audits, comparisons, flow
     runs) send an ``Idempotency-Key`` header (a new UUID per call, reused on its retries, or your
@@ -649,8 +696,6 @@ class PixelhookClient:
         max_retries: int = 2,
         render_signing_key: Mapping[str, Any] | None = None,
     ):
-        if not api_key:
-            raise ValueError("PixelhookClient requires an api_key")
         if isinstance(max_retries, bool) or not isinstance(max_retries, int) or max_retries < 0:
             raise ValueError("max_retries must be a non-negative integer")
         self.api_key = api_key
@@ -660,6 +705,14 @@ class PixelhookClient:
         self._render_signing_key = _signing_key(render_signing_key)
         self._opener = urllib.request.build_opener(_CredentialSafeRedirectHandler())
         self._sleep: Callable[[float], None] = time.sleep
+
+    @property
+    def api_key(self) -> str:
+        return self._api_key
+
+    @api_key.setter
+    def api_key(self, value: str) -> None:
+        self._api_key = _validate_api_key(value)
 
     def _headers(self, json_body: bool = True) -> dict[str, str]:
         headers = {
@@ -672,21 +725,33 @@ class PixelhookClient:
         return headers
 
     def _send(
-        self, req: urllib.request.Request
+        self, req: urllib.request.Request, deadline: _Deadline | None = None
     ) -> tuple[int, bytes, urllib.error.HTTPError | None]:
         """Send ``req`` with the retry policy. Returns ``(status, body, http_error)``; an HTTP
         error status is returned (with its body), not raised. Raises ``PixelhookError`` code
-        ``TIMEOUT`` or :class:`PixelhookConnectionError` once retries are used up."""
+        ``TIMEOUT`` or :class:`PixelhookConnectionError` once retries are used up, or the error of
+        ``deadline`` as soon as the next retry would start after it."""
         has_idempotency_key = req.has_header("Idempotency-key")
         # A POST with an Idempotency-Key is deduplicated by the server: a retry gets the first
         # attempt's response instead of creating a second job, so it is as safe as a GET.
         idempotent = req.get_method().upper() in ("GET", "DELETE", "HEAD") or has_idempotency_key
+
+        def pause(seconds: float) -> None:
+            if deadline is not None and time.monotonic() + seconds > deadline.at:
+                raise deadline.error
+            self._sleep(seconds)
+
         attempt = 0
         while True:
             attempts = attempt + 1
             can_retry = attempt < self.max_retries
+            timeout = self.timeout
+            if deadline is not None:
+                # A little more than is left, so that the deadline has passed when it fires.
+                remaining = max(0.0, deadline.at - time.monotonic()) + 0.001
+                timeout = min(timeout, remaining) if timeout is not None else remaining
             try:
-                resp_cm = self._opener.open(req, timeout=self.timeout)
+                resp_cm = self._opener.open(req, timeout=timeout)
             except urllib.error.HTTPError as e:
                 try:
                     raw = e.read()
@@ -702,15 +767,17 @@ class PixelhookClient:
                 else:
                     retryable = e.code == 429 or (e.code == 503 and retry_after is not None)
                 if can_retry and retryable:
-                    self._sleep(retry_after if retry_after is not None else _backoff(attempt))
+                    pause(retry_after if retry_after is not None else _backoff(attempt))
                     attempt += 1
                     continue
                 return e.code, raw, e
             except _TRANSPORT_ERRORS as e:
+                if deadline is not None and time.monotonic() >= deadline.at:
+                    raise deadline.error from e
                 timed_out = _is_timeout(e)
                 # A POST is retried only when it certainly never left this machine.
                 if can_retry and (idempotent or (not timed_out and _is_pre_send_failure(e))):
-                    self._sleep(_backoff(attempt))
+                    pause(_backoff(attempt))
                     attempt += 1
                     continue
                 raise self._transport_error(e, "request", attempts) from e
@@ -719,8 +786,10 @@ class PixelhookClient:
                     status = getattr(resp, "status", 200)
                     raw_body = resp.read()
             except _TRANSPORT_ERRORS as e:
+                if deadline is not None and time.monotonic() >= deadline.at:
+                    raise deadline.error from e
                 if can_retry and idempotent:
-                    self._sleep(_backoff(attempt))
+                    pause(_backoff(attempt))
                     attempt += 1
                     continue
                 raise self._transport_error(e, "response", attempts) from e
@@ -732,6 +801,7 @@ class PixelhookClient:
         method: str = "GET",
         body: dict[str, Any] | None = None,
         idempotency_key: str | None = None,
+        deadline: _Deadline | None = None,
     ) -> dict[str, Any]:
         data = json.dumps(body).encode("utf-8") if body is not None else None
         headers = self._headers(json_body=True)
@@ -743,7 +813,7 @@ class PixelhookClient:
             method=method,
             headers=headers,
         )
-        status, raw_body, http_error = self._send(req)
+        status, raw_body, http_error = self._send(req, deadline)
         if http_error is not None:
             e = http_error
             raw = raw_body.decode("utf-8", errors="replace")
@@ -791,18 +861,20 @@ class PixelhookClient:
         self, path: str, key: str, wait_timeout: float, poll_interval: float
     ) -> dict[str, Any]:
         """Poll ``path`` until ``body[key]["status"]`` is final. Raises ``PixelhookError`` code
-        ``JOB_TIMEOUT`` (status 0) after ``wait_timeout`` seconds; the job keeps running."""
-        deadline = time.monotonic() + wait_timeout
+        ``JOB_TIMEOUT`` (status 0) after ``wait_timeout`` seconds, retries of a poll included; the
+        job keeps running. With ``wait_timeout=0`` it polls once."""
+        deadline = _Deadline(
+            time.monotonic() + wait_timeout,
+            PixelhookError(f"Job still running after {wait_timeout}s: {path}", 0, "JOB_TIMEOUT"),
+        )
         delay = max(0.05, poll_interval)
         while True:
-            body = self._request(path, "GET")
+            body = self._request(path, "GET", deadline=deadline if wait_timeout > 0 else None)
             status = (body.get(key) or {}).get("status")
             if status in _TERMINAL_STATUSES:
                 return body
-            if time.monotonic() + delay > deadline:
-                raise PixelhookError(
-                    f"Job still running after {wait_timeout}s: {path}", 0, "JOB_TIMEOUT"
-                )
+            if time.monotonic() + delay > deadline.at:
+                raise deadline.error
             time.sleep(delay)
             delay = min(delay * 1.5, 5.0)
 
@@ -1178,27 +1250,47 @@ class PixelhookClient:
         return self._request(f"/api/v1/captures/batch/{_quote(batch_id)}", "GET")
 
     def list_captures(
-        self, limit: int = 25, project_id: str | None = None, cursor: str | None = None
+        self,
+        limit: int = 25,
+        project_id: str | None = None,
+        cursor: str | None = None,
+        status: str | list[str] | None = None,
     ) -> dict[str, Any]:
         """One page of the project's captures, newest first: ``{"captures": [...], "nextCursor"}``.
         ``limit`` is 1-200. Pass ``nextCursor`` back as ``cursor`` for the next page (it is
-        ``None`` on the last page), or use :meth:`iter_captures`."""
+        ``None`` on the last page), or use :meth:`iter_captures`. ``status`` keeps only captures
+        that are ``"completed"``, ``"failed"`` or ``"blocked"`` (one of these or a list); queued
+        and running captures are not listed."""
         params: dict[str, Any] = {"limit": limit}
         if project_id:
             params["projectId"] = project_id
+        if status:
+            params["status"] = status if isinstance(status, str) else ",".join(status)
         if cursor:
             params["cursor"] = cursor
         return self._request(f"/api/v1/captures?{urllib.parse.urlencode(params)}", "GET")
 
     def iter_captures(
-        self, limit: int = 100, project_id: str | None = None
+        self,
+        limit: int = 100,
+        project_id: str | None = None,
+        status: str | list[str] | None = None,
     ) -> Iterator[dict[str, Any]]:
-        """Every capture of the project, newest first, fetched page by page."""
-        cursor: str | None = None
+        """Every capture of the project, newest first, fetched page by page. ``status`` filters as
+        in :meth:`list_captures`.
+
+        The loop can delete the captures it gets: the next page is requested before the last
+        capture of a page is handed out, because the cursor is that capture's id and the API
+        refuses the id of a deleted capture. If something else deletes that capture first, the
+        iteration still raises ``INVALID_CURSOR``."""
+        page = self.list_captures(limit, project_id, status=status)
         while True:
-            page = self.list_captures(limit=limit, project_id=project_id, cursor=cursor)
-            yield from page.get("captures", [])
+            captures = page.get("captures", [])
             cursor = page.get("nextCursor")
+            yield from captures[:-1]
+            if cursor:
+                page = self.list_captures(limit, project_id, cursor, status)
+            yield from captures[-1:]
             if not cursor:
                 return
 
@@ -1214,6 +1306,12 @@ class PixelhookClient:
         ``"video"``, ``"html"``, ``"mhtml"``)."""
         qs = f"?{urllib.parse.urlencode({'kind': kind})}" if kind else ""
         return self._download(f"/api/v1/captures/{_quote(capture_id)}/artifact{qs}", "artifact")
+
+    def cancel_capture(self, capture_id: str) -> dict[str, Any]:
+        """Cancel a queued or running capture and refund its credits; returns ``{"capture"}`` (its
+        job status). It ends with status ``"failed"`` and ``errorCode`` ``CANCELLED``. A capture
+        that has finished raises ``PixelhookError`` 409 ``CAPTURE_FINISHED``."""
+        return self._request(f"/api/v1/captures/{_quote(capture_id)}/cancel", "POST")
 
     def delete_capture(self, capture_id: str) -> dict[str, Any]:
         """Delete a capture and its stored artifacts: ``{"ok": True, "deletedCaptureId"}``."""
@@ -1447,6 +1545,15 @@ class PixelhookClient:
     def get_flow_run(self, flow_id: str, run_id: str) -> dict[str, Any]:
         """``{"run", "captures"}`` for one run; captures are listed once it has finished."""
         return self._request(f"/api/v1/flows/{_quote(flow_id)}/runs/{_quote(run_id)}", "GET")
+
+    def cancel_flow_run(self, flow_id: str, run_id: str) -> dict[str, Any]:
+        """Ask a queued or running flow run to stop, which takes a moment: poll
+        :meth:`get_flow_run`. Returns ``{"id", "statusUrl"}``. The run ends with status
+        ``"failed"`` and sends no alerts. Pages captured before it stopped are kept and charged. A
+        run that has finished raises ``PixelhookError`` 409 ``RUN_FINISHED``."""
+        return self._request(
+            f"/api/v1/flows/{_quote(flow_id)}/runs/{_quote(run_id)}/cancel", "POST"
+        )
 
     def run_flow(
         self,

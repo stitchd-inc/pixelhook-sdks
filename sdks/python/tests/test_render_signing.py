@@ -167,6 +167,12 @@ class Validation(unittest.TestCase):
             ({"url": "javascript:alert(1)"}, "http"),
             ({"url": "/relative"}, "http"),
             ({"url": ""}, "url"),
+            ({"url": "https://example.com/?a=1|2"}, "%7C"),
+            ({"url": "https://example.com/" + "a" * 1981}, "at most 2000"),
+            # Two UTF-16 units each, as the API counts them.
+            ({"url": "https://example.com/" + "\U0001f600" * 991}, "at most 2000"),
+            ({"device_profile": "desktop|1"}, "device_profile"),
+            ({"project_id": "proj|1"}, "project_id"),
             ({"format": "webp"}, "format"),
             ({"color_scheme": "blue"}, "color_scheme"),
             ({"cache_ttl": -1}, "cache_ttl"),
@@ -187,6 +193,10 @@ class Validation(unittest.TestCase):
             kwargs = {"url": URL, "now": NOW, **CREDS, **override}
             with self.subTest(override=override), self.assertRaisesRegex(ValueError, message):
                 create_signed_render_url(**kwargs)  # type: ignore[arg-type]
+
+    def test_longest_url_is_allowed(self) -> None:
+        url = "https://example.com/" + "a" * 1980
+        self.assertIn("sig=", create_signed_render_url(url, now=NOW, **CREDS)["signedUrl"])
 
     def test_exactly_400_days_is_allowed(self) -> None:
         exp = NOW + 400 * 86400

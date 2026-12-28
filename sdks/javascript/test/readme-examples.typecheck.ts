@@ -226,6 +226,24 @@ export async function readmeExamples(apiKey: string, rawBody: string, headers: H
   });
   void [warnings2, httpStatus, ogImage, fontCount, bbox, mhtml, worst];
 
+  // Recorded flow steps, status filter and cancel.
+  await client.updateFlow("flow_1", {
+    steps: [
+      {
+        type: "hover",
+        selector: "#menu",
+        intent: "Open the menu",
+        href: "/a",
+        tab: 1,
+        frame: "/f",
+      },
+    ],
+  });
+  await client.listCaptures({ status: "failed" });
+  const { capture: cancelled } = await client.cancelCapture("cap_123");
+  const { statusUrl } = await client.cancelFlowRun("flow_123", "run_123");
+  void [cancelled.status, statusUrl];
+
   // Locally signed render URLs.
   const local = await createSignedRenderUrl(
     {

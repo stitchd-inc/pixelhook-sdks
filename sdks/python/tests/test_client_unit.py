@@ -7,6 +7,7 @@ import socket
 import unittest
 import urllib.error
 import urllib.parse
+from unittest import mock
 
 from _support import RecordingOpener, request_json
 
@@ -38,6 +39,23 @@ class ConstructorTests(unittest.TestCase):
     def test_requires_api_key(self) -> None:
         with self.assertRaisesRegex(ValueError, "requires an api_key"):
             PixelhookClient(api_key="")
+        with self.assertRaisesRegex(ValueError, "requires an api_key"):
+            PixelhookClient(api_key=" \n")
+
+    def test_api_key_is_trimmed(self) -> None:
+        c = PixelhookClient(api_key=" pl_live_abc\r\n")
+        self.assertEqual(c.api_key, "pl_live_abc")
+        self.assertEqual(c._headers()["Authorization"], "Bearer pl_live_abc")
+
+    def test_malformed_api_key_is_refused_without_quoting_it(self) -> None:
+        for key in ("pl_SEC\nRET", "pl_SEC\0RET", "pl_SEC RET", "pl_SECR\u00c9T"):
+            with self.subTest(key=key):
+                with self.assertRaises(ValueError) as ctx:
+                    PixelhookClient(api_key=key)
+                self.assertNotIn("SEC", str(ctx.exception))
+                with self.assertRaises(ValueError) as ctx:
+                    PixelhookClient(api_key="pl_x").api_key = key
+                self.assertNotIn("SEC", str(ctx.exception))
 
     def test_defaults(self) -> None:
         c = PixelhookClient(api_key=API_KEY)
@@ -829,6 +847,52 @@ class QueryStringTests(ClientTestCase):
                 "https://pixelhook.dev/api/v1/captures?limit=2&projectId=p&cursor=b",
             ],
         )
+
+    def test_iter_captures_lets_the_loop_delete_every_capture(self) -> None:
+        stored = ["a", "b", "c", "d", "e"]
+
+        def list_page(limit, project_id=None, cursor=None, status=None):
+            # Like the API: the cursor must be a capture that still exists.
+            if cursor and cursor not in stored:
+                raise PixelhookError("deleted", 400, "INVALID_CURSOR")
+            rest = stored[stored.index(cursor) + 1 if cursor else 0 :]
+            return {
+                "captures": [{"id": i} for i in rest[:limit]],
+                "nextCursor": rest[limit - 1] if len(rest) > limit else None,
+            }
+
+        ids = []
+        with mock.patch.object(self.client, "list_captures", side_effect=list_page):
+            for capture in self.client.iter_captures(limit=2):
+                ids.append(capture["id"])
+                stored.remove(capture["id"])
+        self.assertEqual(ids, ["a", "b", "c", "d", "e"])
+
+    def test_iter_captures_requests_the_next_page_late(self) -> None:
+        self.opener.queue_json({"captures": [{"id": "a"}, {"id": "b"}], "nextCursor": "b"})
+        self.assertEqual(next(self.client.iter_captures(limit=2)), {"id": "a"})
+        self.assertEqual(len(self.opener.requests), 1)
+
+    def test_status_filter(self) -> None:
+        self.client.list_captures(status="failed")
+        self.assertTrue(self.req.full_url.endswith("?limit=25&status=failed"))
+        self.opener.queue_json({"captures": [], "nextCursor": None})
+        self.assertEqual(list(self.client.iter_captures(status=["failed", "blocked"])), [])
+        self.assertTrue(self.req.full_url.endswith("?limit=100&status=failed%2Cblocked"))
+
+    def test_cancel(self) -> None:
+        self.client.cancel_capture("cap 1")
+        self.assertEqual(self.req.get_method(), "POST")
+        self.assertTrue(self.req.full_url.endswith("/api/v1/captures/cap%201/cancel"))
+        self.client.cancel_flow_run("flow_1", "run_1")
+        self.assertEqual(self.req.get_method(), "POST")
+        self.assertTrue(self.req.full_url.endswith("/api/v1/flows/flow_1/runs/run_1/cancel"))
+
+    def test_empty_and_dot_ids_are_refused(self) -> None:
+        for bad in ("", ".", ".."):
+            with self.subTest(id=bad), self.assertRaisesRegex(ValueError, "An id must not be"):
+                self.client.get_capture(bad)
+        self.assertEqual(self.opener.requests, [])
 
     def test_list_captures_encodes_params(self) -> None:
         self.client.list_captures(limit=5, project_id="p 1&a=b")

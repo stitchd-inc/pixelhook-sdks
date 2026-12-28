@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import { inspect } from "node:util";
 import {
   BLOCKABLE_RESOURCE_TYPES,
   MANAGED_PROXY_COUNTRIES,
@@ -51,6 +52,32 @@ afterEach(() => {
 describe("constructor & base URL handling", () => {
   it("requires an apiKey", () => {
     expect(() => new PixelhookClient({ apiKey: "" })).toThrow(/requires an apiKey/);
+    expect(() => new PixelhookClient({ apiKey: " \n" })).toThrow(/requires an apiKey/);
+  });
+
+  it("trims whitespace around the apiKey", async () => {
+    await new PixelhookClient({ apiKey: " pl_live_abc\r\n" }).capabilities();
+    expect(headersOf(lastCall(fetchMock).init).authorization).toBe("Bearer pl_live_abc");
+  });
+
+  it.each(["pl_live_SEC\nRET", "pl_live_SEC\0RET", "pl_live_SEC RET", "pl_live_SECRÉT"])(
+    "refuses the malformed apiKey %j without quoting it",
+    (apiKey) => {
+      const create = () => new PixelhookClient({ apiKey });
+      expect(create).toThrow(/apiKey contains/);
+      expect(create).not.toThrow(/SEC/);
+    },
+  );
+
+  it("keeps the secrets out of console output and JSON", () => {
+    const c = new PixelhookClient({
+      apiKey: "pl_live_SECRET",
+      renderSigningKey: { keyId: "rsk_1", secret: "prs_SECRET" },
+    });
+    expect(inspect(c, { depth: 5 })).not.toContain("SECRET");
+    expect(JSON.stringify(c)).not.toContain("SECRET");
+    expect(JSON.stringify({ ...c })).not.toContain("SECRET");
+    expect((c as unknown as { apiKey: string }).apiKey).toBe("pl_live_SECRET");
   });
 
   it("defaults to https://pixelhook.dev", async () => {
@@ -583,6 +610,68 @@ describe("query-string encoding", () => {
       "https://pixelhook.dev/api/v1/captures?limit=2&projectId=p",
       "https://pixelhook.dev/api/v1/captures?limit=2&projectId=p&cursor=b",
     ]);
+  });
+
+  it("iterateCaptures lets the loop delete every capture it gets", async () => {
+    // Like the API: the cursor must be a capture that still exists.
+    let stored = ["a", "b", "c", "d", "e"];
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      if (init?.method === "DELETE") {
+        stored = stored.filter((id) => id !== url.pathname.split("/").pop());
+        return jsonResponse({ ok: true });
+      }
+      const cursor = url.searchParams.get("cursor");
+      if (cursor && !stored.includes(cursor)) {
+        return jsonResponse({ error: { code: "INVALID_CURSOR", message: "deleted" } }, 400);
+      }
+      const rest = stored.slice(cursor ? stored.indexOf(cursor) + 1 : 0);
+      return jsonResponse({
+        captures: rest.slice(0, 2).map((id) => ({ id })),
+        nextCursor: rest.length > 2 ? rest[1] : null,
+      });
+    });
+    const ids: unknown[] = [];
+    for await (const c of client.iterateCaptures({ limit: 2 })) {
+      ids.push(c.id);
+      await client.deleteCapture(String(c.id));
+    }
+    expect(ids).toEqual(["a", "b", "c", "d", "e"]);
+    expect(stored).toEqual([]);
+  });
+
+  it("iterateCaptures requests the next page only when the loop gets to it", async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ captures: [{ id: "a" }, { id: "b" }], nextCursor: "b" }),
+    );
+    for await (const c of client.iterateCaptures({ limit: 2 })) if (c.id === "a") break;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("listCaptures and iterateCaptures send the status filter", async () => {
+    await client.listCaptures({ status: "failed" });
+    expect(lastCall(fetchMock).url).toMatch(/\?limit=25&status=failed$/);
+    fetchMock.mockImplementation(async () => jsonResponse({ captures: [], nextCursor: null }));
+    for await (const c of client.iterateCaptures({ status: ["failed", "blocked"] })) void c;
+    expect(lastCall(fetchMock).url).toMatch(/\?limit=100&status=failed%2Cblocked$/);
+  });
+
+  it("cancels a capture and a flow run", async () => {
+    await client.cancelCapture("cap 1");
+    expect(lastCall(fetchMock).url).toBe("https://pixelhook.dev/api/v1/captures/cap%201/cancel");
+    expect(lastCall(fetchMock).init.method).toBe("POST");
+    await client.cancelFlowRun("flow_1", "run_1");
+    expect(lastCall(fetchMock).url).toBe(
+      "https://pixelhook.dev/api/v1/flows/flow_1/runs/run_1/cancel",
+    );
+    expect(lastCall(fetchMock).init.method).toBe("POST");
+  });
+
+  it.each(["", ".", ".."])("refuses the id %j, which fetch would resolve away", async (id) => {
+    await expect(client.getCapture(id)).rejects.toThrow(/An id must not be/);
+    await expect(client.getFlowRun(id, "x")).rejects.toThrow(/An id must not be/);
+    await expect(client.downloadArtifact(id)).rejects.toThrow(/An id must not be/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("listRuns requires projectId and only includes provided filters", async () => {

@@ -77,9 +77,24 @@ class SignatureTests(unittest.TestCase):
                 self.assertFalse(self.verify(signature=sig))
 
     def test_malformed_timestamps(self) -> None:
-        for ts in ("12abc", "-1", "1.5", "", "1234567890123", True):
+        for ts in (
+            "12abc",
+            "-1",
+            "1.5",
+            "",
+            "1234567890123",
+            True,
+            # str.isdigit() accepts these, but they are not ASCII.
+            "\u00b2",
+            "\u0663\u0664",
+        ):
             with self.subTest(ts=ts):
                 self.assertFalse(self.verify(timestamp=ts))
+
+    def test_payload_with_a_lone_surrogate(self) -> None:
+        self.assertFalse(
+            verify_webhook_signature("\ud800", sign(TS, self.body), str(TS), SECRET, now=NOW)
+        )
 
     def test_missing_inputs(self) -> None:
         sig = sign(TS, self.body)

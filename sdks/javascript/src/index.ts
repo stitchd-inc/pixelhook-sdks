@@ -672,6 +672,7 @@ export type FlowStepType =
   | "instruction"
   | "click"
   | "fill"
+  | "hover"
   | "wait_selector"
   | "wait_ms"
   | "scroll"
@@ -687,12 +688,22 @@ export interface FlowStep {
   value?: string;
   ms?: number;
   label?: string;
+  /** What the step is for, in plain language. Self-healing reads it when the selector stops matching. */
+  intent?: string;
+  /** Where the clicked link went when recorded; found again by this address when the selector stops matching. */
+  href?: string;
+  /** The tab the step happens in, 0-9: 0 (default) is the first, 1 the first tab the flow opened. */
+  tab?: number;
+  /** Address of the frame the step happens in (matched without its query). */
+  frame?: string;
 }
 
 export interface ListCapturesOptions {
   /** Captures per page, 1-200 (default 25). */
   limit?: number;
   projectId?: string;
+  /** Only captures with this status, or one of these. Queued and running captures are not listed. */
+  status?: TerminalStatus | TerminalStatus[];
   /** The `nextCursor` of the previous page. */
   cursor?: string;
 }
@@ -1297,7 +1308,10 @@ export interface SubmitOptions {
 
 /** Polling options for the `capture()`, `audit()`, `compare()` and `runFlow()` helpers. */
 export interface WaitOptions extends SubmitOptions {
-  /** Give up after this many milliseconds (default 600000). Rejects with code `JOB_TIMEOUT`. */
+  /**
+   * Give up this many milliseconds after the job was submitted (default 600000), retries of a poll
+   * included. Rejects with code `JOB_TIMEOUT`; the job keeps running.
+   */
   timeoutMs?: number;
   /** First delay between polls in milliseconds (default 1000; grows to 5000). */
   intervalMs?: number;
@@ -1412,6 +1426,7 @@ export interface Capabilities {
 }
 
 export interface PixelhookClientConfig {
+  /** Spaces and line breaks around the key (for example from a secret file) are removed. */
   apiKey: string;
   baseUrl?: string;
   /**
@@ -1439,7 +1454,7 @@ export interface PixelhookClientConfig {
 }
 
 /** The SDK version, sent as `User-Agent` / `X-Pixelhook-Client: pixelhook-js/<version>`. */
-export const SDK_VERSION = "3.3.0";
+export const SDK_VERSION = "3.4.0";
 
 const CLIENT_ID = `pixelhook-js/${SDK_VERSION}`;
 const DEFAULT_BASE_URL = "https://pixelhook.dev";
@@ -1556,6 +1571,7 @@ const RENDER_FORMATS = new Set(["png", "jpeg", "avif", "pdf"]);
 const RENDER_REDACT_KEYS = ["emails", "phones", "creditCards", "ssn", "tokens"] as const;
 const DEFAULT_RENDER_EXPIRY_SECONDS = 30 * 86_400;
 const MAX_RENDER_EXPIRY_SECONDS = 400 * 86_400;
+const MAX_RENDER_URL_LENGTH = 2000;
 
 function assertInteger(name: string, value: number, min: number, max: number): void {
   if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
@@ -1566,6 +1582,13 @@ function assertInteger(name: string, value: number, min: number, max: number): v
 function assertNonEmptyString(name: string, value: unknown): asserts value is string {
   if (typeof value !== "string" || value.length === 0) {
     throw new Error(`${name} must be a non-empty string`);
+  }
+}
+
+/** The API joins the signed fields with `|`, so it refuses a render URL with one inside a field. */
+function assertNoSeparator(name: string, value: string): void {
+  if (value.includes("|")) {
+    throw new Error(`${name} must not contain "|" (percent-encode it as %7C)`);
   }
 }
 
@@ -1606,6 +1629,7 @@ export async function createSignedRenderUrl(
   if (!credentials || typeof credentials !== "object") throw new Error("credentials are required");
   const { projectId, keyId, signingSecret } = credentials;
   assertNonEmptyString("projectId", projectId);
+  assertNoSeparator("projectId", projectId);
   assertNonEmptyString("keyId", keyId);
   assertNonEmptyString("signingSecret", signingSecret);
   if (keyId.startsWith("prs_")) {
@@ -1614,6 +1638,10 @@ export async function createSignedRenderUrl(
   const baseUrl = validateBaseUrl(credentials.baseUrl ?? DEFAULT_BASE_URL);
 
   assertNonEmptyString("url", options.url);
+  assertNoSeparator("url", options.url);
+  if (options.url.length > MAX_RENDER_URL_LENGTH) {
+    throw new Error(`url must be at most ${MAX_RENDER_URL_LENGTH} characters`);
+  }
   let target: URL;
   try {
     target = new URL(options.url);
@@ -1628,6 +1656,7 @@ export async function createSignedRenderUrl(
   if (!RENDER_FORMATS.has(format)) throw new Error("format must be png, jpeg, avif or pdf");
   const deviceProfile = options.deviceProfile ?? "desktop";
   assertNonEmptyString("deviceProfile", deviceProfile);
+  assertNoSeparator("deviceProfile", deviceProfile);
   const colorScheme = options.colorScheme ?? "light";
   if (colorScheme !== "light" && colorScheme !== "dark") {
     throw new Error("colorScheme must be light or dark");
@@ -1863,12 +1892,69 @@ function assertOptionsObject(method: string, value: unknown): void {
   }
 }
 
+/**
+ * The key without surrounding whitespace. A key that cannot go in a header is refused here, with a
+ * message that leaves it out: `fetch` would quote the whole header, key included, in its error.
+ */
+function validateApiKey(apiKey: unknown): string {
+  const key = typeof apiKey === "string" ? apiKey.trim() : "";
+  if (!key) throw new Error("PixelhookClient requires an apiKey");
+  if (!/^[\x21-\x7e]+$/.test(key)) {
+    throw new Error(
+      "PixelhookClient apiKey contains a space, line break or other character that API keys never have",
+    );
+  }
+  return key;
+}
+
+/**
+ * Refuses an empty, `.` or `..` id: `fetch` resolves dot segments, so the request would go to
+ * another endpoint (`getCapture(".")` would list captures).
+ */
+function assertPathSegments(path: string): void {
+  const segments = path.split("?")[0].split("/").slice(1);
+  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
+    throw new TypeError('An id must not be empty, "." or ".."');
+  }
+}
+
+const MAX_REDIRECTS = 5;
+
+/**
+ * `fetch`, except that a request body (which can hold `webhookSecret`, `httpAuth` or cookies) is
+ * never sent on to another origin: only same-origin 307 and 308 redirects are followed. Any other
+ * redirect response is returned as it is.
+ */
+async function fetchKeepingBody(url: string, init: RequestInit): Promise<Response> {
+  if (init.body == null) return fetch(url, init);
+  let target = url;
+  for (let redirects = 0; ; redirects += 1) {
+    const res = await fetch(target, { ...init, redirect: "manual" });
+    if ((res.status !== 307 && res.status !== 308) || redirects >= MAX_REDIRECTS) return res;
+    const location = res.headers.get("location");
+    const next = location ? new URL(location, target) : null;
+    if (!next || next.origin !== new URL(target).origin) return res;
+    await res.body?.cancel();
+    target = next.href;
+  }
+}
+
+/** The end of a wait: requests and retry delays stop there, and `error()` is thrown. */
+interface WaitDeadline {
+  at: number;
+  error: () => PixelhookError;
+}
+
+/** Longest delay a timer supports; a longer one would fire at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 export class PixelhookClient {
-  private readonly apiKey: string;
+  // Not enumerable (see the constructor), so console.log and JSON.stringify leave the secrets out.
+  declare private readonly apiKey: string;
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
   private readonly maxRetries: number;
-  private readonly renderSigningKey?: RenderSigningKey;
+  declare private readonly renderSigningKey?: RenderSigningKey;
 
   constructor({
     apiKey,
@@ -1877,9 +1963,7 @@ export class PixelhookClient {
     maxRetries = DEFAULT_MAX_RETRIES,
     renderSigningKey,
   }: PixelhookClientConfig) {
-    if (!apiKey) {
-      throw new Error("PixelhookClient requires an apiKey");
-    }
+    const key = validateApiKey(apiKey);
     if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs < 0) {
       throw new Error("PixelhookClient timeoutMs must be a non-negative number of milliseconds");
     }
@@ -1890,11 +1974,13 @@ export class PixelhookClient {
       assertNonEmptyString("renderSigningKey.keyId", renderSigningKey?.keyId);
       assertNonEmptyString("renderSigningKey.secret", renderSigningKey?.secret);
     }
-    this.apiKey = apiKey;
+    Object.defineProperties(this, {
+      apiKey: { value: key, writable: true, enumerable: false },
+      renderSigningKey: { value: renderSigningKey, writable: true, enumerable: false },
+    });
     this.baseUrl = validateBaseUrl(baseUrl);
     this.timeoutMs = timeoutMs;
     this.maxRetries = maxRetries;
-    this.renderSigningKey = renderSigningKey;
   }
 
   private baseHeaders(): Record<string, string> {
@@ -1922,18 +2008,30 @@ export class PixelhookClient {
     url: string,
     init: RequestInit,
     read: (res: Response) => Promise<R>,
-    { hasIdempotencyKey = false }: { hasIdempotencyKey?: boolean } = {},
+    {
+      hasIdempotencyKey = false,
+      deadline,
+    }: { hasIdempotencyKey?: boolean; deadline?: WaitDeadline } = {},
   ): Promise<{ res: Response; data: R }> {
     const method = (init.method ?? "GET").toUpperCase();
     // A POST with an Idempotency-Key is deduplicated by the server, so it is as safe to repeat as
     // a GET: the retry gets the first attempt's response instead of a second job.
     const idempotent = isIdempotent(method) || hasIdempotencyKey;
+    const pause = async (ms: number) => {
+      if (deadline && Date.now() + ms > deadline.at) throw deadline.error();
+      await sleep(ms);
+    };
     for (let attempt = 0; ; attempt += 1) {
       const attempts = attempt + 1;
       const canRetry = attempt < this.maxRetries;
+      // One more millisecond than is left, so that the clock has passed the deadline on abort.
+      const limitMs = Math.min(
+        this.timeoutMs > 0 ? this.timeoutMs : Infinity,
+        deadline ? Math.max(0, Math.ceil(deadline.at - Date.now())) + 1 : Infinity,
+      );
       const signal =
-        this.timeoutMs > 0 && typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
-          ? AbortSignal.timeout(this.timeoutMs)
+        limitMs <= MAX_TIMER_MS && typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+          ? AbortSignal.timeout(limitMs)
           : undefined;
       const timedOut = (err: unknown) => {
         const name = (err as { name?: string } | null)?.name;
@@ -1942,12 +2040,13 @@ export class PixelhookClient {
 
       let res: Response;
       try {
-        res = await fetch(url, signal ? { ...init, signal } : init);
+        res = await fetchKeepingBody(url, signal ? { ...init, signal } : init);
       } catch (err) {
+        if (deadline && Date.now() >= deadline.at) throw deadline.error();
         const isTimeout = timedOut(err);
         // A POST is retried only when it certainly never left this machine.
         if (canRetry && (idempotent || (!isTimeout && isPreSendFailure(err)))) {
-          await sleep(backoffMs(attempt));
+          await pause(backoffMs(attempt));
           continue;
         }
         if (isTimeout) throw this.timeoutError();
@@ -1961,8 +2060,9 @@ export class PixelhookClient {
       try {
         data = await read(res);
       } catch (err) {
+        if (deadline && Date.now() >= deadline.at) throw deadline.error();
         if (canRetry && idempotent) {
-          await sleep(backoffMs(attempt));
+          await pause(backoffMs(attempt));
           continue;
         }
         if (timedOut(err) || isTimeoutError(err)) throw this.timeoutError();
@@ -1982,7 +2082,7 @@ export class PixelhookClient {
             (hasIdempotencyKey && res.status === 409 && retryAfter !== null)
           : res.status === 429 || (res.status === 503 && retryAfter !== null);
         if (retryable) {
-          await sleep(retryAfter ?? backoffMs(attempt));
+          await pause(retryAfter ?? backoffMs(attempt));
           continue;
         }
       }
@@ -1994,8 +2094,9 @@ export class PixelhookClient {
     path: string,
     method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE" = "GET",
     body?: unknown,
-    { idempotencyKey }: { idempotencyKey?: string } = {},
+    { idempotencyKey, deadline }: { idempotencyKey?: string; deadline?: WaitDeadline } = {},
   ): Promise<T> {
+    assertPathSegments(path);
     // Read as text first so non-JSON bodies (e.g. a proxy's HTML 502 page or an
     // empty 204) surface as a PixelhookError instead of a raw SyntaxError.
     const { res, data: text } = await this.send(
@@ -2010,7 +2111,7 @@ export class PixelhookClient {
         body: body !== undefined ? JSON.stringify(body) : undefined,
       },
       (r) => r.text(),
-      { hasIdempotencyKey: Boolean(idempotencyKey) },
+      { hasIdempotencyKey: Boolean(idempotencyKey), deadline },
     );
     let data: ({ error?: { message?: string; code?: string } } & T) | null = null;
     let parsed = !text;
@@ -2053,26 +2154,26 @@ export class PixelhookClient {
 
   /**
    * Poll `path` until `pick` returns a final status. Rejects with `PixelhookError` code
-   * `JOB_TIMEOUT` (status 0) after `timeoutMs`.
+   * `JOB_TIMEOUT` (status 0) after `timeoutMs`. With `timeoutMs: 0` it polls once.
    */
   private async waitFor<T>(
     path: string,
     pick: (body: T) => string | undefined,
     { timeoutMs = DEFAULT_WAIT_TIMEOUT_MS, intervalMs = 1000 }: WaitOptions = {},
   ): Promise<T> {
-    const deadline = Date.now() + timeoutMs;
+    const deadline: WaitDeadline = {
+      at: Date.now() + timeoutMs,
+      error: () =>
+        new PixelhookError(`Job still running after ${timeoutMs}ms: ${path}`, 0, "JOB_TIMEOUT"),
+    };
     let delay = Math.max(50, intervalMs);
     for (;;) {
-      const body = await this.request<T>(path, "GET");
+      const body = await this.request<T>(path, "GET", undefined, {
+        deadline: timeoutMs > 0 ? deadline : undefined,
+      });
       const status = pick(body);
       if (status && TERMINAL_STATUSES.has(status)) return body;
-      if (Date.now() + delay > deadline) {
-        throw new PixelhookError(
-          `Job still running after ${timeoutMs}ms: ${path}`,
-          0,
-          "JOB_TIMEOUT",
-        );
-      }
+      if (Date.now() + delay > deadline.at) throw deadline.error();
       await sleep(delay);
       delay = Math.min(delay * 1.5, 5000);
     }
@@ -2133,25 +2234,35 @@ export class PixelhookClient {
   listCaptures({
     limit = 25,
     projectId,
+    status,
     cursor,
   }: ListCapturesOptions = {}): Promise<ListCapturesResponse> {
     const params = new URLSearchParams({ limit: String(limit) });
     if (projectId) params.set("projectId", projectId);
+    if (status?.length) params.set("status", String(status));
     if (cursor) params.set("cursor", cursor);
     return this.request(`/api/v1/captures?${params.toString()}`, "GET");
   }
 
-  /** Every capture of the project, newest first, fetched page by page. */
+  /**
+   * Every capture of the project, newest first, fetched page by page. The loop can delete the
+   * captures it gets: the next page is requested before the last capture of a page is handed out,
+   * because the cursor is that capture's id and the API refuses the id of a deleted capture. If
+   * something else deletes that capture first, the iteration still rejects with `INVALID_CURSOR`.
+   */
   async *iterateCaptures({
     limit = 100,
     projectId,
+    status,
   }: Omit<ListCapturesOptions, "cursor"> = {}): AsyncGenerator<Record<string, unknown>> {
-    let cursor: string | undefined;
-    do {
-      const page = await this.listCaptures({ limit, projectId, cursor });
-      yield* page.captures;
-      cursor = page.nextCursor ?? undefined;
-    } while (cursor);
+    const fetchPage = (cursor?: string) => this.listCaptures({ limit, projectId, status, cursor });
+    let page: ListCapturesResponse | null = await fetchPage();
+    while (page) {
+      const { captures, nextCursor }: ListCapturesResponse = page;
+      yield* captures.slice(0, -1);
+      page = nextCursor ? await fetchPage(nextCursor) : null;
+      yield* captures.slice(-1);
+    }
   }
 
   /**
@@ -2174,6 +2285,14 @@ export class PixelhookClient {
     );
   }
 
+  /**
+   * Cancel a queued or running capture and refund its credits. It ends with status `failed` and
+   * `errorCode` `CANCELLED`. A capture that has finished rejects with 409 `CAPTURE_FINISHED`.
+   */
+  cancelCapture(captureId: string): Promise<{ capture: JobStatus }> {
+    return this.request(`/api/v1/captures/${encodeURIComponent(captureId)}/cancel`, "POST");
+  }
+
   /** Delete a capture and its stored artifacts. */
   deleteCapture(captureId: string): Promise<DeleteCaptureResponse> {
     return this.request(`/api/v1/captures/${encodeURIComponent(captureId)}`, "DELETE");
@@ -2181,6 +2300,7 @@ export class PixelhookClient {
 
   /** GET a binary body; errors keep the API's error code and message when the body is JSON. */
   private async downloadBinary(path: string, what: string): Promise<Uint8Array> {
+    assertPathSegments(path);
     const { res, data } = await this.send(
       `${this.baseUrl}${path}`,
       { method: "GET", headers: this.baseHeaders() },
@@ -2300,6 +2420,18 @@ export class PixelhookClient {
     return this.request(
       `/api/v1/flows/${encodeURIComponent(flowId)}/runs/${encodeURIComponent(runId)}`,
       "GET",
+    );
+  }
+
+  /**
+   * Ask a queued or running flow run to stop, which takes a moment: poll {@link getFlowRun}. The run
+   * ends with status `failed` and sends no alerts. Pages captured before it stopped are kept and
+   * charged. A run that has finished rejects with 409 `RUN_FINISHED`.
+   */
+  cancelFlowRun(flowId: string, runId: string): Promise<{ id: string; statusUrl: string }> {
+    return this.request(
+      `/api/v1/flows/${encodeURIComponent(flowId)}/runs/${encodeURIComponent(runId)}/cancel`,
+      "POST",
     );
   }
 

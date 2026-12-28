@@ -1,5 +1,30 @@
 # Changelog
 
+## 3.4.0 (2026-12-28)
+
+New:
+
+- `cancelCapture()` and `cancelFlowRun()` stop a queued or running job.
+- `listCaptures()` and `iterateCaptures()` take `status` (`completed`, `failed`, `blocked`, or a list).
+- `FlowStep` has `intent`, `href`, `tab` and `frame`, and the step type `hover`.
+
+Fixed:
+
+- `iterateCaptures()` no longer fails with `INVALID_CURSOR` when the loop deletes the captures it gets.
+  It now requests the next page before it hands out the last capture of a page.
+- The wait limit (`timeoutMs` of `capture()`, `audit()`, `compare()`, `runFlow()` and
+  `waitForCapture()`) includes the retries of a poll. A long `Retry-After` could exceed it, and could
+  reject with the 429 instead of `JOB_TIMEOUT`.
+- Whitespace around `apiKey` is removed. A key with a line break, space or other invalid character is
+  refused by the constructor, with a message that does not contain the key.
+- `console.log(client)` and `JSON.stringify(client)` no longer show the API key and the render signing
+  secret. `client.apiKey` still reads the key at run time.
+- `createSignedRenderUrl()` throws for a URL longer than 2000 characters, and for a `|` in the URL,
+  project id or device profile. The API always refused these render URLs.
+- An empty, `.` or `..` id is refused. `fetch` resolved it, and the request went to another endpoint.
+- A request body is not sent on to another origin after a redirect. The call rejects with the redirect's
+  status.
+
 ## 3.3.0 (2026-12-27)
 
 - New capture format `accessibility` (+1 credit): checks the rendered page against WCAG 2.2 A and AA.
