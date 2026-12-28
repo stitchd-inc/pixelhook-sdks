@@ -1,10 +1,12 @@
 import type {
-	IAuthenticateGeneric,
 	Icon,
+	ICredentialDataDecryptedObject,
 	ICredentialTestRequest,
 	ICredentialType,
+	IHttpRequestOptions,
 	INodeProperties,
 } from 'n8n-workflow';
+import { assertSecureUrl } from '../nodes/Pixelhook/GenericFunctions';
 
 export class PixelhookApi implements ICredentialType {
 	name = 'pixelhookApi';
@@ -33,18 +35,27 @@ export class PixelhookApi implements ICredentialType {
 			name: 'baseUrl',
 			type: 'string',
 			default: 'https://pixelhook.dev',
-			description: 'Change only for a self-hosted or staging Pixelhook instance',
+			description:
+				'Change only for a self-hosted or staging Pixelhook instance. Must use https:// (http:// is allowed only for localhost).',
 		},
 	];
 
-	authenticate: IAuthenticateGeneric = {
-		type: 'generic',
-		properties: {
-			headers: {
-				Authorization: '=Bearer {{$credentials.apiKey}}',
-			},
-		},
-	};
+	/** Adds the API key. Runs for node requests and for the credential test. */
+	async authenticate(
+		credentials: ICredentialDataDecryptedObject,
+		requestOptions: IHttpRequestOptions,
+	): Promise<IHttpRequestOptions> {
+		// Some n8n code paths still pass the URL as `uri`.
+		const { url, uri, baseURL } = requestOptions as IHttpRequestOptions & { uri?: string };
+		const target = String(url || uri || '');
+		// Never send the key in clear text.
+		assertSecureUrl(/^[a-z][a-z\d+.-]*:/i.test(target) ? target : String(baseURL ?? ''));
+		requestOptions.headers = {
+			...requestOptions.headers,
+			Authorization: `Bearer ${credentials.apiKey}`,
+		};
+		return requestOptions;
+	}
 
 	test: ICredentialTestRequest = {
 		request: {

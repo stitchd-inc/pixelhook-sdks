@@ -2,10 +2,12 @@ import type { IDataObject, IExecuteFunctions, INodeExecutionData } from 'n8n-wor
 import { NodeOperationError } from 'n8n-workflow';
 import {
 	artifactKindForFormats,
+	asNodeError,
 	buildCaptureBody,
 	fileNameFor,
 	getHeader,
 	isTerminal,
+	isTransientError,
 	newIdempotencyKey,
 	parseJsonObject,
 	pixelhookJson,
@@ -23,30 +25,99 @@ function param<T>(ctx: IExecuteFunctions, name: string, i: number, fallback?: T)
 	return ctx.getNodeParameter(name, i, fallback) as T;
 }
 
-/** Polls `path` until `pick(body).status` is completed, failed or blocked. */
+/**
+ * Idempotency keys of jobs whose end this process has not seen. Retry On Fail runs the node again
+ * in the same execution: it must get that job back, not start (and pay for) a second one.
+ */
+const openJobKeys = new Map<string, string>();
+const MAX_OPEN_JOB_KEYS = 1000;
+
+interface SubmittedJob {
+	accepted: IDataObject;
+	/** Call when the job has ended, or nothing waits for it: a repeated run starts a new job. */
+	settle: () => void;
+}
+
+/** Submits a job with the user's own idempotency key, or one kept until the job settles. */
+async function submitJob(
+	ctx: IExecuteFunctions,
+	path: string,
+	body: IDataObject | undefined,
+	i: number,
+	ownKey?: string,
+): Promise<SubmittedJob> {
+	const slot = JSON.stringify([ctx.getExecutionId(), ctx.getNode().id, i, path, body]);
+	const settle = () => {
+		openJobKeys.delete(slot);
+	};
+	const idempotencyKey = ownKey || openJobKeys.get(slot) || newIdempotencyKey();
+	if (!ownKey) {
+		openJobKeys.set(slot, idempotencyKey);
+		if (openJobKeys.size > MAX_OPEN_JOB_KEYS) {
+			openJobKeys.delete(openJobKeys.keys().next().value as string);
+		}
+	}
+	try {
+		const accepted = await pixelhookJson.call(
+			ctx,
+			{ method: 'POST', path, body, idempotencyKey },
+			i,
+		);
+		return { accepted, settle };
+	} catch (error) {
+		// Refused: no job exists. After a network error or a 5xx response, one may.
+		if (!isTransientError(error)) settle();
+		throw asNodeError(ctx.getNode(), error, i);
+	}
+}
+
+/**
+ * Polls `path` until `pick(body).status` is completed, failed or blocked. A status check that
+ * fails for a passing reason does not end the wait: the job still runs.
+ */
 async function waitForJob(
 	ctx: IExecuteFunctions,
+	{ accepted, settle }: SubmittedJob,
 	path: string,
 	pick: (body: IDataObject) => IDataObject | undefined,
 	label: string,
 	i: number,
 ): Promise<IDataObject> {
 	const timeout = param<number>(ctx, 'timeout', i, 120);
+	let lastError: Error | undefined;
+	let lastBody: IDataObject | undefined;
 	const { value, done } = await pollUntil(
-		() => pixelhookJson.call(ctx, { method: 'GET', path }, i),
+		async () => {
+			try {
+				lastBody = await pixelhookJson.call(ctx, { method: 'GET', path }, i);
+				lastError = undefined;
+			} catch (error) {
+				if (!isTransientError(error)) {
+					// Keep the job's ID in the output: it may still complete.
+					const nodeError = asNodeError(ctx.getNode(), error, i);
+					nodeError.context.output = { id: accepted.id };
+					throw nodeError;
+				}
+				lastError = error as Error;
+			}
+			return lastBody ?? {};
+		},
 		(body) => isTerminal(pick(body)?.status),
 		{ timeoutMs: timeout * 1000 },
 	);
+	if (done) settle();
 	if (!done) {
 		const error = new NodeOperationError(
 			ctx.getNode(),
 			`${label} did not finish within ${timeout} seconds`,
 			{
 				itemIndex: i,
-				description: 'Raise "Timeout (Seconds)", or fetch the result later with the Get operation.',
+				description:
+					'Raise "Timeout (Seconds)", or fetch the result later with the Get operation.' +
+					(lastError ? ` The last status check failed: ${lastError.message}` : ''),
 			},
 		);
-		error.context.output = { status: pick(value)?.status, result: value };
+		error.context.output = { id: accepted.id, status: pick(value)?.status, result: value };
 		throw error;
 	}
 	return value;
@@ -125,20 +196,22 @@ const captureCreate: Handler = async function (i) {
 		throw new NodeOperationError(this.getNode(), (error as Error).message, { itemIndex: i });
 	}
 
-	const accepted = await pixelhookJson.call(
+	const job = await submitJob(
 		this,
-		{
-			method: 'POST',
-			path: '/api/v1/captures',
-			body,
-			idempotencyKey: (options.idempotencyKey as string) || newIdempotencyKey(),
-		},
+		'/api/v1/captures',
+		body,
 		i,
+		options.idempotencyKey as string | undefined,
 	);
-	if (!param<boolean>(this, 'waitForCompletion', i, true)) return one(accepted);
+	const { accepted } = job;
+	if (!param<boolean>(this, 'waitForCompletion', i, true)) {
+		job.settle();
+		return one(accepted);
+	}
 
 	const result = await waitForJob(
 		this,
+		job,
 		`/api/v1/captures/${enc(accepted.id)}`,
 		(b) => b.capture as IDataObject | undefined,
 		`Capture ${accepted.id}`,
@@ -149,7 +222,8 @@ const captureCreate: Handler = async function (i) {
 	assertCompleted(this, 'Capture', capture, 'capture', i);
 
 	const item: INodeExecutionData = { json: capture };
-	const kind = artifactKindForFormats(body.formats as string[]);
+	// Without formats in the request, the preset chose them: the capture's record lists them.
+	const kind = artifactKindForFormats((body.formats ?? capture.formats ?? []) as string[]);
 	if (
 		param<boolean>(this, 'download', i, true) &&
 		kind !== undefined &&
@@ -229,13 +303,11 @@ const markdownExtract: Handler = async function (i) {
 	if (options.blockAdsAndBanners !== undefined)
 		body.blockAdsAndBanners = options.blockAdsAndBanners;
 
-	const accepted = await pixelhookJson.call(
-		this,
-		{ method: 'POST', path: '/api/v1/captures', body, idempotencyKey: newIdempotencyKey() },
-		i,
-	);
+	const job = await submitJob(this, '/api/v1/captures', body, i);
+	const { accepted } = job;
 	const result = await waitForJob(
 		this,
+		job,
 		`/api/v1/captures/${enc(accepted.id)}`,
 		(b) => b.capture as IDataObject | undefined,
 		`Capture ${accepted.id}`,
@@ -265,19 +337,15 @@ const flowGetAll: Handler = async function (i) {
 
 const flowRun: Handler = async function (i) {
 	const flowId = param<string>(this, 'flowId', i);
-	const accepted = await pixelhookJson.call(
-		this,
-		{
-			method: 'POST',
-			path: `/api/v1/flows/${enc(flowId)}/run`,
-			idempotencyKey: newIdempotencyKey(),
-		},
-		i,
-	);
-	if (!param<boolean>(this, 'waitForCompletion', i, false))
+	const job = await submitJob(this, `/api/v1/flows/${enc(flowId)}/run`, undefined, i);
+	const { accepted } = job;
+	if (!param<boolean>(this, 'waitForCompletion', i, false)) {
+		job.settle();
 		return one({ flowId, runId: accepted.id, ...accepted });
+	}
 	const result = await waitForJob(
 		this,
+		job,
 		`/api/v1/flows/${enc(flowId)}/runs/${enc(accepted.id)}`,
 		(b) => b.run as IDataObject | undefined,
 		`Flow run ${accepted.id}`,
@@ -335,14 +403,15 @@ function jobResource(
 	const output = (body: IDataObject) => (body.result as IDataObject) ?? pick(body) ?? body;
 	return {
 		async create(i) {
-			const accepted = await pixelhookJson.call(
-				this,
-				{ method: 'POST', path, body: buildBody(this, i), idempotencyKey: newIdempotencyKey() },
-				i,
-			);
-			if (!param<boolean>(this, 'waitForCompletion', i, true)) return one(accepted);
+			const job = await submitJob(this, path, buildBody(this, i), i);
+			const { accepted } = job;
+			if (!param<boolean>(this, 'waitForCompletion', i, true)) {
+				job.settle();
+				return one(accepted);
+			}
 			const result = await waitForJob(
 				this,
+				job,
 				`${path}/${enc(accepted.id)}`,
 				pick,
 				`${label} ${accepted.id}`,

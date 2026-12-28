@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Capture > Create: a **Preset** now keeps its own formats, device and full-page setting unless you change these fields in the node. Before, the node's defaults (PNG, Desktop, off) always replaced them. To force a default over a preset, put it in **Additional Options (JSON)**. Without a preset, nothing changes.
+- Capture > Create downloads the file that the preset's formats produced.
+- A network error or an HTTP 5xx response no longer loses a running job. The node repeats reads and job submissions (with the same idempotency key) up to two times, and keeps waiting for a job when a status check fails.
+- **Retry On Fail** gets the same job back when the node did not see the job's end, so you do not pay for a second one.
+- Errors while waiting have the job's ID in the output (with **On Error** > **Continue**).
+- Credentials: the Base URL must use `https://`. `http://` works only for `localhost`, `127.0.0.1` and `[::1]`, so the API key is never sent in clear text. If your self-hosted Pixelhook uses `http://` on another host, add TLS before you update.
+
 ## 0.3.0
 
 - Capture > Create: new format **Accessibility** (1 extra credit), the WCAG 2.2 A and AA problems of the page. An API key made before this format existed does not allow it: create a new key.

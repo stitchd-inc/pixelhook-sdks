@@ -199,7 +199,8 @@ export const captureFields: INodeProperties[] = [
 				name: 'preset',
 				type: 'string',
 				default: '',
-				description: 'The ID or name of a capture preset. Options set here override the preset.',
+				description:
+					'The ID or name of a capture preset. Options set here override the preset. Formats, Device and Full Page override it only when you change them from their defaults (PNG, Desktop, off). To force a default, put it in Additional Options (JSON), for example {"deviceProfile": "desktop"}.',
 			},
 			{
 				displayName: 'Proxy Country',

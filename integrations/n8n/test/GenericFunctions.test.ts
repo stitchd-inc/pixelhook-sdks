@@ -43,6 +43,18 @@ describe('buildRequestOptions', () => {
 		);
 	});
 
+	it('refuses a base URL that would send the key in clear text', () => {
+		const url = (baseUrl: string) =>
+			buildRequestOptions(baseUrl, { method: 'GET', path: '/x' }).url;
+		for (const bad of ['http://pixelhook.test', 'HTTP://10.0.0.1', 'http://localhost.evil.test']) {
+			expect(() => url(bad)).toThrow('must use https://');
+		}
+		expect(() => url('pixelhook.dev')).toThrow('must be an absolute URL');
+		expect(url('http://localhost:3000/')).toBe('http://localhost:3000/x');
+		expect(url('http://127.0.0.1:3000')).toBe('http://127.0.0.1:3000/x');
+		expect(url('http://[::1]:3000')).toBe('http://[::1]:3000/x');
+	});
+
 	it('adds the idempotency key, JSON body and non-empty query values', () => {
 		const options = buildRequestOptions('https://pixelhook.test', {
 			method: 'POST',
@@ -112,6 +124,64 @@ describe('buildCaptureBody', () => {
 	it('captures HTML and defaults to PNG', () => {
 		const body = buildCaptureBody({ source: 'html', html: '<h1>Hi</h1>', formats: [] });
 		expect(body).toEqual({ html: '<h1>Hi</h1>', formats: ['png'] });
+	});
+
+	describe('with a preset', () => {
+		const defaults = {
+			source: 'url' as const,
+			url: 'https://example.com',
+			formats: ['png'],
+			deviceProfile: 'desktop',
+			fullPage: false,
+		};
+
+		it('leaves out the node defaults, so that the preset decides', () => {
+			const expected = { url: 'https://example.com', preset: 'docs' };
+			expect(buildCaptureBody({ ...defaults, preset: 'docs' })).toEqual(expected);
+			expect(buildCaptureBody({ ...defaults, additional: { preset: 'docs' } })).toEqual(expected);
+			expect(buildCaptureBody({ ...defaults, formats: [], preset: 'docs' })).toEqual(expected);
+		});
+
+		it('sends the values that the user changed', () => {
+			expect(
+				buildCaptureBody({
+					...defaults,
+					formats: ['png', 'markdown'],
+					deviceProfile: 'pixel_8',
+					fullPage: true,
+					preset: 'docs',
+				}),
+			).toEqual({
+				url: 'https://example.com',
+				formats: ['png', 'markdown'],
+				deviceProfile: 'pixel_8',
+				fullPage: true,
+				preset: 'docs',
+			});
+		});
+
+		it('lets Additional Options (JSON) force a default over the preset', () => {
+			const additional = { formats: ['png'], deviceProfile: 'desktop', fullPage: false };
+			expect(buildCaptureBody({ ...defaults, preset: 'docs', additional })).toEqual({
+				url: 'https://example.com',
+				preset: 'docs',
+				...additional,
+			});
+		});
+
+		it('keeps sending the defaults without a preset', () => {
+			expect(buildCaptureBody(defaults)).toEqual({
+				url: 'https://example.com',
+				formats: ['png'],
+				deviceProfile: 'desktop',
+				fullPage: false,
+			});
+		});
+
+		it('accepts the JSON format when the preset can hold the selectors', () => {
+			const body = buildCaptureBody({ ...defaults, formats: ['json'], preset: 'prices' });
+			expect(body.formats).toEqual(['json']);
+		});
 	});
 
 	it('rejects bad input', () => {
