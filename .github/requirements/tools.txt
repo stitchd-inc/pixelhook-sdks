@@ -1,0 +1,6 @@
+# Python tools of the test and publish workflows. Pinned, so that a new release of a tool does not
+# run in a publish without a review. Dependabot updates them.
+build==1.6.1
+pytest==9.2.0
+ruff==0.17.8
+twine==7.0.0

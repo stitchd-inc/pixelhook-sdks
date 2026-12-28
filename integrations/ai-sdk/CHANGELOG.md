@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- The model gets the page title, the final URL and the error message of a failed capture in
+  `<untrusted_page_content>` delimiters, like the Markdown. The tool output that your code reads
+  has the same shape and values as before. The message of the `PixelhookError` that a tool throws
+  now has the delimiters.
+- `wrapUntrusted()` also makes opening delimiters harmless, and closing delimiters in other letter
+  cases or with spaces.
+
 ## 0.2.2
 
 - README: the example API key starts with `pl_live_`, like real Pixelhook keys (it showed `ph_live_`).

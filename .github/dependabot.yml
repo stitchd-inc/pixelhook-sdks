@@ -27,3 +27,38 @@ updates:
     directory: /sdks/python
     schedule:
       interval: weekly
+
+  - package-ecosystem: npm
+    directories:
+      - /integrations/ai-sdk
+      - /integrations/n8n
+      - /integrations/zapier
+    schedule:
+      interval: weekly
+    groups:
+      # The Zapier core and CLI must have the same version.
+      zapier-platform:
+        patterns: ["zapier-platform-*"]
+      dev-dependencies:
+        dependency-type: development
+        exclude-patterns: ["zapier-platform-*"]
+    ignore:
+      # The same typescript-eslint limit as for the SDK.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: pip
+    directories:
+      - /integrations/langchain-pixelhook
+      - /integrations/llama-index-readers-pixelhook
+    schedule:
+      interval: weekly
+
+  # Tools of the test and publish workflows.
+  - package-ecosystem: pip
+    directory: /.github/requirements
+    schedule:
+      interval: weekly
+    groups:
+      python-tools:
+        patterns: ["*"]

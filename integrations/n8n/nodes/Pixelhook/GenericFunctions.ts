@@ -12,7 +12,7 @@ import { NodeApiError, NodeOperationError, sleep } from 'n8n-workflow';
 import { randomUUID } from 'node:crypto';
 
 /** Keep in sync with package.json (a test checks this). */
-export const PACKAGE_VERSION = '0.3.0';
+export const PACKAGE_VERSION = '0.4.0';
 export const CLIENT_ID = `pixelhook-n8n/${PACKAGE_VERSION}`;
 export const DEFAULT_BASE_URL = 'https://pixelhook.dev';
 export const CREDENTIAL_NAME = 'pixelhookApi';
@@ -23,6 +23,10 @@ export const IMAGE_FORMATS = ['png', 'jpeg', 'avif', 'webp', 'tiff', 'gif'];
 /** 429 responses are retried this many times when they carry a short `Retry-After`. */
 const MAX_RATE_LIMIT_RETRIES = 2;
 const MAX_RETRY_AFTER_MS = 30_000;
+/** Network errors and 5xx responses are retried after these delays. */
+const TRANSIENT_RETRY_DELAYS_MS = [1000, 2000];
+
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 export interface PixelhookRequest {
 	method: IHttpRequestMethods;
@@ -35,9 +39,24 @@ export interface PixelhookRequest {
 	binary?: boolean;
 }
 
+/** Throws when `url` would send the API key in clear text (the same rule as the Pixelhook SDKs). */
+export function assertSecureUrl(url: string): void {
+	if (!URL.canParse(url)) {
+		throw new Error('The Pixelhook Base URL must be an absolute URL, e.g. https://pixelhook.dev');
+	}
+	const parsed = new URL(url);
+	const isLocal = LOCAL_HOSTNAMES.has(parsed.hostname);
+	if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocal)) {
+		throw new Error(
+			'The Pixelhook Base URL must use https:// (http:// is only allowed for localhost)',
+		);
+	}
+}
+
 export function normalizeBaseUrl(baseUrl: unknown): string {
-	const value = typeof baseUrl === 'string' ? baseUrl.trim() : '';
-	return (value || DEFAULT_BASE_URL).replace(/\/+$/, '');
+	const value = (typeof baseUrl === 'string' ? baseUrl.trim() : '') || DEFAULT_BASE_URL;
+	assertSecureUrl(value);
+	return value.replace(/\/+$/, '');
 }
 
 export function newIdempotencyKey(): string {
@@ -168,6 +187,22 @@ export function asNodeError(
 	return new NodeApiError(node, (error ?? {}) as JsonObject, { itemIndex });
 }
 
+/** An earlier submission with the same idempotency key is still being accepted. */
+function isKeyInUse(error: unknown): boolean {
+	return error instanceof NodeApiError && error.message.startsWith('IDEMPOTENCY_KEY_IN_USE');
+}
+
+/**
+ * Whether the same request can succeed later: a rate limit, a 5xx response or a network error.
+ * (n8n reports network errors as a NodeApiError without an HTTP status, or as a plain error.)
+ */
+export function isTransientError(error: unknown): boolean {
+	if (error instanceof NodeOperationError) return false;
+	if (isKeyInUse(error)) return true;
+	const status = error instanceof NodeApiError ? Number(error.httpCode) : NaN;
+	return !(status >= 400 && status < 500) || status === 429;
+}
+
 /** The n8n contexts that can call the API (node execution and option loading). */
 export type RequestContext = IExecuteFunctions | ILoadOptionsFunctions;
 
@@ -177,30 +212,58 @@ export async function pixelhookRequest(
 	itemIndex = 0,
 ): Promise<IN8nHttpFullResponse> {
 	const credentials = await this.getCredentials(CREDENTIAL_NAME, itemIndex);
-	const options = buildRequestOptions(credentials.baseUrl, request);
-	const retryable =
-		request.method === 'GET' || request.method === 'DELETE' || Boolean(request.idempotencyKey);
+	let options: IHttpRequestOptions;
+	try {
+		options = buildRequestOptions(credentials.baseUrl, request);
+	} catch (error) {
+		throw new NodeOperationError(this.getNode(), (error as Error).message, { itemIndex });
+	}
+	// Safe to send again although the first request may have reached Pixelhook. A repeated DELETE
+	// would report "not found" for a capture that the first one deleted.
+	const repeatable = request.method === 'GET' || Boolean(request.idempotencyKey);
+	const retryable = repeatable || request.method === 'DELETE';
+	let rateLimitRetries = 0;
+	let transientRetries = 0;
 
-	for (let attempt = 0; ; attempt++) {
-		const response = (await this.helpers.httpRequestWithAuthentication.call(
-			this,
-			CREDENTIAL_NAME,
-			options,
-		)) as IN8nHttpFullResponse;
+	for (;;) {
+		let response: IN8nHttpFullResponse;
+		try {
+			response = (await this.helpers.httpRequestWithAuthentication.call(
+				this,
+				CREDENTIAL_NAME,
+				options,
+			)) as IN8nHttpFullResponse;
+		} catch (error) {
+			if (!repeatable || transientRetries >= TRANSIENT_RETRY_DELAYS_MS.length) {
+				throw asNodeError(this.getNode(), error, itemIndex);
+			}
+			await sleep(TRANSIENT_RETRY_DELAYS_MS[transientRetries++]);
+			continue;
+		}
 		if (response.statusCode < 400) return response;
 
+		if (
+			response.statusCode >= 500 &&
+			repeatable &&
+			transientRetries < TRANSIENT_RETRY_DELAYS_MS.length
+		) {
+			await sleep(TRANSIENT_RETRY_DELAYS_MS[transientRetries++]);
+			continue;
+		}
+		const error = toNodeApiError(this.getNode(), response, itemIndex);
 		const wait = retryAfterMs(response.headers);
 		if (
-			response.statusCode === 429 &&
+			(response.statusCode === 429 || isKeyInUse(error)) &&
 			retryable &&
-			attempt < MAX_RATE_LIMIT_RETRIES &&
+			rateLimitRetries < MAX_RATE_LIMIT_RETRIES &&
 			wait !== null &&
 			wait <= MAX_RETRY_AFTER_MS
 		) {
+			rateLimitRetries++;
 			await sleep(wait);
 			continue;
 		}
-		throw toNodeApiError(this.getNode(), response, itemIndex);
+		throw error;
 	}
 }
 
@@ -298,6 +361,11 @@ export interface CaptureInput {
 
 /**
  * Builds the `POST /api/v1/captures` body. Explicit fields win over "Additional Options (JSON)".
+ *
+ * Every key in the body overrides the preset, and n8n does not say whether the user chose a
+ * field's value or left its default. So with a preset, Formats, Device and Full Page are sent only
+ * when they differ from the node's defaults; "Additional Options (JSON)" can force a default.
+ *
  * Throws a plain Error message on invalid input; the caller wraps it.
  */
 export function buildCaptureBody(input: CaptureInput): IDataObject {
@@ -312,20 +380,26 @@ export function buildCaptureBody(input: CaptureInput): IDataObject {
 		delete body.html;
 	}
 
+	const usesPreset = Boolean(input.preset || body.preset);
+	const keepPreset = (isDefault: boolean) => usesPreset && isDefault;
+
 	const formats = input.formats.length ? input.formats : ['png'];
 	const images = formats.filter((format) => IMAGE_FORMATS.includes(format));
 	if (images.length > 1) {
 		throw new Error(`Choose at most one image format per capture (got ${images.join(', ')})`);
 	}
-	if (formats.includes('json') && !body.extractSelectors) {
+	// A preset can hold the selectors; the API checks the merged options.
+	if (formats.includes('json') && !body.extractSelectors && !usesPreset) {
 		throw new Error(
 			'The JSON format needs "extractSelectors" in Additional Options (JSON), for example {"extractSelectors": {"title": "h1"}}',
 		);
 	}
-	body.formats = formats;
+	if (!keepPreset(formats.length === 1 && formats[0] === 'png')) body.formats = formats;
 
-	if (input.deviceProfile) body.deviceProfile = input.deviceProfile;
-	if (input.fullPage !== undefined) body.fullPage = input.fullPage;
+	if (input.deviceProfile && !keepPreset(input.deviceProfile === 'desktop')) {
+		body.deviceProfile = input.deviceProfile;
+	}
+	if (input.fullPage !== undefined && !keepPreset(!input.fullPage)) body.fullPage = input.fullPage;
 	if (input.waitForSelector) body.waitForSelector = input.waitForSelector;
 	if (input.blockAdsAndBanners !== undefined) body.blockAdsAndBanners = input.blockAdsAndBanners;
 	if (input.colorScheme) body.colorScheme = input.colorScheme;

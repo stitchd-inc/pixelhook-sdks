@@ -4,7 +4,7 @@ const nock = require('nock');
 const zapier = require('zapier-platform-core');
 
 const App = require('../index');
-const { timing, CLIENT_ID } = require('../lib/common');
+const { timing, CLIENT_ID, idempotencyKey } = require('../lib/common');
 
 const appTester = zapier.createAppTester(App);
 const BASE = 'https://pixelhook.dev';
@@ -286,6 +286,122 @@ describe('Capture Website', () => {
   });
 });
 
+describe('Capture Website with a preset', () => {
+  // What Zapier saves for a step whose fields were not touched.
+  const untouched = {
+    url: 'https://example.com',
+    formats: ['png'],
+    deviceProfile: 'desktop',
+    fullPage: 'false',
+    blockAdsAndBanners: 'false',
+  };
+  const capture = async (inputData, body, record = {}) => {
+    api().post('/api/v1/captures', body).reply(202, { id: 'cap_1', status: 'queued' });
+    api()
+      .get('/api/v1/captures/cap_1')
+      .reply(200, { capture: { id: 'cap_1', status: 'completed', hasArtifact: true, ...record } });
+    return appTester(App.creates.capture.operation.perform, { authData, inputData });
+  };
+
+  test('keeps the preset values that the step did not change, and returns its file', async () => {
+    const result = await capture(
+      { ...untouched, preset: 'mobile' },
+      { url: 'https://example.com', preset: 'mobile' },
+      { formats: ['markdown', 'jpeg'] },
+    );
+    expect(result.file).toMatch(/cap_1\.jpg/);
+  });
+
+  test('sends changed values and the fields listed in Override Preset', async () => {
+    await capture(
+      { ...untouched, preset: 'mobile', fullPage: 'true', formats: ['png', 'text'] },
+      { url: 'https://example.com', preset: 'mobile', fullPage: true, formats: ['png', 'text'] },
+    );
+    await capture(
+      { ...untouched, preset: 'mobile', overridePreset: ['formats', 'deviceProfile', 'fullPage'] },
+      {
+        url: 'https://example.com',
+        preset: 'mobile',
+        formats: ['png'],
+        deviceProfile: 'desktop',
+        fullPage: false,
+      },
+    );
+  });
+
+  test('sends the same body as before without a preset', async () => {
+    await capture(untouched, {
+      url: 'https://example.com',
+      formats: ['png'],
+      deviceProfile: 'desktop',
+      fullPage: false,
+      blockAdsAndBanners: false,
+    });
+  });
+});
+
+describe('status checks that fail after the job was accepted', () => {
+  // [action, submit path, status path, input, key of the job in the body, a finished job]
+  const url = 'https://example.com';
+  const actions = [
+    ['capture', '/api/v1/captures', '/api/v1/captures/j1', { url, formats: ['png'] }, 'capture'],
+    ['extract_markdown', '/api/v1/captures', '/api/v1/captures/j1', { url }, 'capture'],
+    ['run_flow', '/api/v1/flows/37/run', '/api/v1/flows/37/runs/j1', { flowId: '37' }, 'run'],
+    ['compare_viewports', '/api/v1/comparisons', '/api/v1/comparisons/j1', { url }, 'comparison'],
+  ];
+  const run = (action, inputData) =>
+    appTester(App.creates[action].operation.perform, { authData, inputData });
+  const limited = { error: { code: 'RATE_LIMITED', message: 'Too many requests.' } };
+
+  // nock answers one POST only: a second submission would fail the test.
+  test.each(actions)('%s keeps polling the job', async (action, submit, status, input, job) => {
+    api().post(submit).reply(202, { id: 'j1', status: 'queued' });
+    api().get(status).reply(429, limited);
+    api().get(status).reply(502, '<html>Bad gateway</html>');
+    api().get(status).replyWithError('socket hang up');
+    api().get(status).reply(200, { [job]: { id: 'j1', flowId: 37, status: 'completed' } });
+    expect(await run(action, input)).toMatchObject({ id: 'j1', status: 'completed', note: null });
+  });
+
+  test.each(actions)('%s returns the job when time runs out', async (action, submit, status, input) => {
+    api().post(submit).reply(202, { id: 'j1', status: 'queued' });
+    api().get(status).reply(429, limited, { 'Retry-After': '30' });
+    const result = await run(action, input);
+    expect(result).toMatchObject({ id: 'j1', status: 'queued' });
+    expect(result.note).toMatch(/still .*The last status check failed: Too many requests\.$/);
+  });
+
+  test('stops polling, without failing the step, when the API refuses the status check', async () => {
+    api().post('/api/v1/captures').reply(202, { id: 'j1', status: 'queued' });
+    api()
+      .get('/api/v1/captures/j1')
+      .reply(403, { error: { code: 'TOOL_NOT_ALLOWED', message: 'The key cannot read captures.' } });
+    const result = await run('capture', { url, formats: ['png'] });
+    expect(result).toMatchObject({ id: 'j1', status: 'queued', file: null });
+    expect(result.note).toContain('The key cannot read captures.');
+  });
+});
+
+describe('idempotency keys', () => {
+  const keyFor = (value) => idempotencyKey({ inputData: { idempotencyKey: value } }, 'capture');
+
+  test('are unchanged for ASCII values', () => {
+    expect(keyFor('row-42')).toBe('capture-row-42');
+    expect(keyFor(' order 42~! ')).toBe('capture-order42~!');
+    expect(keyFor('a'.repeat(247))).toBe(`capture-${'a'.repeat(247)}`);
+    expect(keyFor('  ')).toBeUndefined();
+  });
+
+  test('differ for values that differ only in other characters or after 255 characters', () => {
+    const long = 'a'.repeat(260);
+    const values = ['東京', '日本', 'Zoé', 'Zo', `${long}1`, `${long}2`];
+    const keys = values.map(keyFor);
+    expect(new Set(keys).size).toBe(values.length);
+    expect(values.map(keyFor)).toEqual(keys);
+    for (const key of keys) expect(key).toMatch(/^capture-[\x21-\x7e]{1,247}$/);
+  });
+});
+
 describe('blank input fields (cleanInputData is off)', () => {
   test('Capture Website sends only the fields that have a value', async () => {
     api()
@@ -481,15 +597,29 @@ describe('triggers', () => {
       .query({ status: 'completed', limit: '50' })
       .reply(200, {
         captures: [
-          { id: 'cap_b', status: 'completed', extractedJson: { text: 'hi' } },
-          { id: 'cap_a', status: 'completed', extractedJson: null },
+          { id: 'cap_b', status: 'completed', artifactMime: 'image/png', expired: false },
+          { id: 'cap_a', status: 'completed', artifactMime: null, expired: false },
+          { id: 'cap_9', status: 'completed', artifactMime: 'image/png', expired: true },
         ],
         nextCursor: null,
       });
     const items = await appTester(App.triggers.completed_capture.operation.perform, { authData });
-    expect(items.map((i) => i.id)).toEqual(['cap_b', 'cap_a']);
-    expect(items[0].text).toBe('hi');
+    expect(items.map((i) => [i.id, i.hasArtifact])).toEqual([
+      ['cap_b', true],
+      ['cap_a', false],
+      ['cap_9', false],
+    ]);
     for (const item of items) expect(Object.keys(item).sort()).toEqual(sampleKeys('completed_capture'));
+  });
+
+  test('New Completed Capture does not offer fields that the capture list never fills', () => {
+    const { sample, outputFields } = App.triggers.completed_capture.operation;
+    const offered = outputFields.map((field) => field.key);
+    for (const key of ['markdown', 'text', 'diagnosticsSummary']) {
+      expect(offered).not.toContain(key);
+      expect(sample[key]).toBeNull();
+    }
+    expect(offered).toContain('hasArtifact');
   });
 
   test('New Flow Run returns finished runs only, newest first, with string ids', async () => {

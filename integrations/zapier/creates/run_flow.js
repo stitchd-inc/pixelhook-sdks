@@ -2,7 +2,8 @@
 
 const {
   apiUrl,
-  pollUntil,
+  pollJob,
+  pendingNote,
   isTerminal,
   idempotencyKey,
   idempotencyField,
@@ -26,22 +27,24 @@ const perform = async (z, bundle) => {
     method: 'POST',
     headers: key ? { 'Idempotency-Key': key } : {},
   });
-  const runId = encodeURIComponent(accepted.data.id);
+  const runId = accepted.data.id;
 
-  const body = await pollUntil(
-    async () => {
-      const response = await z.request({
-        url: apiUrl(`/api/v1/flows/${flowId}/runs/${runId}`),
-      });
-      return response.data;
-    },
+  const { body, problem } = await pollJob(
+    z,
+    `/api/v1/flows/${flowId}/runs/${encodeURIComponent(runId)}`,
     (b) => isTerminal(b.run && b.run.status),
     startedAt,
   );
 
-  const result = flattenRun(body.run);
+  const result = flattenRun(
+    body.run || {
+      id: runId,
+      flowId: requireFlowId(z, bundle),
+      status: accepted.data.status || 'queued',
+    },
+  );
   result.captureIds = (body.captures || []).map((c) => c.id).filter(Boolean);
-  result.note = isTerminal(result.status) ? null : PENDING_NOTE;
+  result.note = isTerminal(result.status) ? null : pendingNote(PENDING_NOTE, problem);
   return result;
 };
 

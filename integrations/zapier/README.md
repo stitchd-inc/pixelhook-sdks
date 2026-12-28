@@ -38,6 +38,9 @@ for up to 25 seconds (after 1, 2, 4, then every 5 seconds).
 - When the job is still running, the step returns the record with status `queued` or `running` and
   a `note` that says what to do. Add a Delay step and then **Find Capture** to get the result
   later, or use the **New Completed Capture** or **New Flow Run** trigger.
+- When a status check fails (a rate limit, a server or network error), the step does not fail: a
+  failed step can run again and start a second job. It checks again, and when time runs out it
+  returns the record with a `note` that gives the reason.
 - When a capture or comparison ends `failed` or `blocked`, the step fails with the error code and
   message, for example `Capture cap_123 failed: The page returned HTTP 503. (TARGET_HTTP_ERROR)`.
   A flow run that fails is returned with `status: failed` and its `errorMessage`, so you can filter
@@ -48,12 +51,23 @@ for up to 25 seconds (after 1, 2, 4, then every 5 seconds).
 Actions send an `Idempotency-Key` header only when you fill in the optional **Idempotency Key**
 field. Map a unique value from the trigger, such as a row ID, and a replayed or repeated step gets
 the first job back instead of starting (and charging for) a second one. Pixelhook keeps a key for
-24 hours. The app prefixes the key with the job type (`capture-`, `flow-`, ...), so one row ID can
+24 hours. The app prefixes the key with the job type (`capture-`, `flow_run-`, ...), so one row ID can
 be used by several actions.
+
+The app removes spaces from the value. A value with non-ASCII characters, or one that makes the key
+longer than 255 characters, is sent as a SHA-256 hash, so two different values never share a key.
 
 With the field empty, every step starts a new job. The app does not make up a key from the inputs:
 that would hand an old result to a Zap that captures the same page, or runs the same flow, twice in
 a row on purpose.
+
+### Presets
+
+The API lets every value in a request override the preset. The Zap editor fills in Formats (`png`),
+Device (`desktop`), Full Page (no) and Block Ads and Cookie Banners (no), and does not tell the app
+if the user chose them. So, with a **Preset**, Capture Website leaves out these fields when they
+still have these values, and the preset decides. To use one of these values in place of the
+preset's, choose the field in **Override Preset**. Without a preset, all values are sent.
 
 ## Searches
 
@@ -74,8 +88,9 @@ Zapier uses to find new items.
 | List Flows (hidden)       | Fills the flow dropdowns.                                                                               |
 | List Captures (hidden)    | Fills the capture dropdown of Find Capture with the 100 newest captures, without expired ones.          |
 
-The capture list has no diagnostics, so `diagnosticsSummary` is empty in **New Completed Capture**.
-Use **Find Capture** with the capture ID to get it.
+The capture list has no Markdown, text or diagnostics, so **New Completed Capture** does not offer
+them (the keys stay in its output, always empty, for Zaps that already map them). Use **Find
+Capture** with the capture ID to get them. `hasArtifact` tells if the capture has a stored file.
 
 ## Errors
 
@@ -84,7 +99,7 @@ and code in Zapier:
 
 - 401 and 403: an authentication error that tells the user to check the key. A 403 can also mean
   the feature needs a higher plan; the message from Pixelhook says which.
-- 429 (`QUEUE_FULL`, `RATE_LIMITED`, `PROXY_RATE_LIMITED`): a Zapier `ThrottledError` with the
+- 429 (`QUEUE_FULL`, `RATE_LIMITED`, `PROXY_RATE_LIMITED`) before a job was accepted: a Zapier `ThrottledError` with the
   `Retry-After` delay, so Zapier tries again later.
 - 409 `FLOW_PAUSED`: "This Capture Flow is paused, so it cannot run. Resume it in the Pixelhook
   dashboard, then try again."

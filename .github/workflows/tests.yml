@@ -92,6 +92,6 @@ jobs:
           persist-credentials: false
       # Install the Python SDK from this checkout first, so a change that needs an SDK version
       # not yet on PyPI is tested against it (the SDK is published after merge).
-      - run: pip install ../../sdks/python . pytest ruff
+      - run: pip install ../../sdks/python . -r ../../.github/requirements/tools.txt
       - run: ruff check .
       - run: python -m pytest -q

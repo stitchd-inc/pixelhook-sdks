@@ -79,7 +79,9 @@ class _PixelhookToolBase(BaseTool):
             return self._get_client().capture(**options)
         except PixelhookError as err:
             code = err.code or err.status or "ERROR"
-            raise ToolException(f"Pixelhook capture failed ({code}): {err}") from err
+            # The message can quote the page.
+            message = wrap_untrusted(str(err))
+            raise ToolException(f"Pixelhook capture failed ({code}): {message}") from err
 
 
 class ExtractMarkdownInput(BaseModel):
@@ -112,12 +114,15 @@ class PixelhookExtractMarkdownTool(_PixelhookToolBase):
         record = self._capture(url=url, formats=["markdown"])
         markdown = page_content(record, "markdown")
         text, cut = truncate(markdown, self.max_chars)
-        source = record.get("finalUrl") or url
-        parts = [f"Markdown of {source}:", wrap_untrusted(text)]
+        parts = [f"Markdown of {url}:", wrap_untrusted(text)]
         if cut:
             parts.append(
                 f"[Truncated: showing the first {self.max_chars} of {len(markdown)} characters.]"
             )
+        final_url = record.get("finalUrl")
+        if final_url and final_url != url:
+            # The page chose this URL.
+            parts.append(f"Final URL after redirects:\n{wrap_untrusted(final_url)}")
         summary = diagnostics_summary(record)
         if summary:
             parts.append(f"[Capture diagnostics: {summary}]")
@@ -143,8 +148,10 @@ class PixelhookScreenshotTool(_PixelhookToolBase):
     the model.
 
     The tool uses ``response_format="content_and_artifact"``: when it is called with a tool call,
-    the ``ToolMessage.artifact`` holds the same fields plus ``image_base64`` and ``mime_type``
-    when ``include_image=True``. ``artifact`` is never sent to the model.
+    the ``ToolMessage.artifact`` holds the same fields (``title`` and ``final_url`` are in
+    ``<untrusted_page_content>`` delimiters only in the text that the model sees) plus
+    ``image_base64`` and ``mime_type`` when ``include_image=True``. ``artifact`` is never sent to
+    the model.
     """
 
     name: str = "pixelhook_screenshot"
@@ -193,4 +200,8 @@ class PixelhookScreenshotTool(_PixelhookToolBase):
                 raise ToolException(f"Pixelhook artifact download failed: {err}") from err
             artifact["image_base64"] = base64.b64encode(image).decode("ascii")
             artifact["mime_type"] = _MIME_TYPES[self.image_format]
-        return json.dumps(result), artifact
+        # The page chose its title and final URL: the model gets them wrapped.
+        content = {**result, "final_url": wrap_untrusted(result["final_url"])}
+        if result["title"] is not None:
+            content["title"] = wrap_untrusted(result["title"])
+        return json.dumps(content), artifact

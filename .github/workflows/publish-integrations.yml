@@ -188,8 +188,11 @@ jobs:
           path: dist/
       # Publishes the tarball built and tested above; no source checkout, no dependencies.
       # n8n accepts only community nodes published with provenance.
-      - run: npm publish "./dist/${{ needs.npm-build.outputs.tarball }}" --access public --provenance --ignore-scripts
+      # The file name comes from the build job, which runs dependencies: pass it as data (env),
+      # never as part of the script.
+      - run: npm publish "./dist/$TARBALL" --access public --provenance --ignore-scripts
         env:
+          TARBALL: ${{ needs.npm-build.outputs.tarball }}
           # Only for a package's first publish (see the setup notes above). Leave the secret
           # unset afterwards: trusted publishing needs no token.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -265,7 +268,7 @@ jobs:
           fi
       # Tested against the SDK from PyPI: the version users will install.
       - if: steps.version.outputs.published == 'false'
-        run: python -m pip install . pytest ruff build twine
+        run: python -m pip install . -r ../../.github/requirements/tools.txt
       - if: steps.version.outputs.published == 'false'
         run: ruff check .
       - if: steps.version.outputs.published == 'false'

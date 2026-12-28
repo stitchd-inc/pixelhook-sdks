@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3
+
+- README: the agent example makes `<untrusted_page_content>` delimiters inside a page harmless, so
+  that a page cannot end the block early.
+
 ## 0.2.2
 
 - README: the example API key starts with `pl_live_`, like real Pixelhook keys (it showed `ph_live_`).

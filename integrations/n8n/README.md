@@ -29,7 +29,7 @@ The Pixelhook node uses the **Pixelhook API** credential.
 | Field    | Value                                                                                   |
 | -------- | --------------------------------------------------------------------------------------- |
 | API Key  | A project API key (`pl_live_...`). Create it in the Pixelhook dashboard.                   |
-| Base URL | `https://pixelhook.dev`. Change it only for a staging or self-hosted Pixelhook.           |
+| Base URL | `https://pixelhook.dev`. Change it only for a staging or self-hosted Pixelhook. It must use `https://`; `http://` works only for `localhost`, `127.0.0.1` and `[::1]`. |
 
 API keys belong to one project. All captures, flows and jobs that the node creates or reads are in that project.
 
@@ -56,8 +56,9 @@ The node sends the key as `Authorization: Bearer <key>` and identifies itself wi
 - **Device**: `desktop`, `desktop_1440p`, `desktop_4k`, `laptop`, `ipad_pro`, `iphone_15_pro` or `pixel_8`.
 - **Full Page**: capture the whole scrollable page.
 - **Wait for Completion** (default on): the node polls the capture every 1 to 5 seconds until it finishes or **Timeout (Seconds)** passes (default 120).
-- **Download File** (default on): puts the image into a binary field. If you chose no image format, the node downloads the PDF, or else the video. **Put Output File in Field** sets the field name (default `data`).
+- **Download File** (default on): puts the image into a binary field. If the capture has no image format, the node downloads the PDF, or else the video. **Put Output File in Field** sets the field name (default `data`).
 - **Options**: Block Ads and Banners, Color Scheme, Preset, Proxy Mode, Proxy Country, Stealth, Wait for Selector, Idempotency Key, and **Additional Options (JSON)**.
+  - **Preset**: the ID or name of a capture preset. Values that you set in the node override it. n8n does not tell the node if you chose a value or left the default. So **Formats**, **Device** and **Full Page** override the preset only when they differ from their defaults (PNG, `desktop`, off). To force a default over a preset, put it in **Additional Options (JSON)**, for example `{ "formats": ["png"], "deviceProfile": "desktop", "fullPage": false }`.
   - **Stealth** (`off`, `auto` or `always`): for bot-protected sites, on paid plans. `auto` acts like a person only when the page is a bot challenge; `always` does it on every page. It costs 1 extra credit when stealth was used and never solves CAPTCHAs. Stealth needs the URL source: the API refuses `auto` or `always` on an HTML capture.
   - **Proxy Mode** `always`: loads the page through Pixelhook's managed residential proxy (Pro plan and up). It adds 5 credits for the first 5 MB through the proxy, then 2 per further MB, at most 75. It cannot be combined with your own `proxy`.
   - **Proxy Country**: the proxy's exit country (default `us`). It needs Proxy Mode `always`. The page also gets that country's locale, time zone and location unless you set them.
@@ -119,7 +120,10 @@ Running a paused flow fails with `FLOW_PAUSED`. A run that finishes with status 
 
 - API errors become n8n errors with the Pixelhook code and message, for example `VALIDATION_ERROR: ...` or `NOT_FOUND: ...`, and the HTTP status.
 - On HTTP 429 (`RATE_LIMITED`, `QUEUE_FULL`, `PROXY_RATE_LIMITED`), the node waits for `Retry-After` and tries again, up to two times, if the wait is 30 seconds or less. It does this only for reads and for job submissions, which always carry an `Idempotency-Key`. Otherwise the error tells you how long to wait.
-- For other temporary failures, use the node's **Retry On Fail** setting.
+- On a network error or an HTTP 5xx response, the node tries reads and job submissions again, up to two times. A repeated submission has the same `Idempotency-Key`, so it does not start a second job.
+- While the node waits for a job, a temporary failure of a status check does not stop the wait. The wait ends when the job ends or **Timeout (Seconds)** passes. The error then has the job's ID.
+- For other temporary failures, use the node's **Retry On Fail** setting. If the node did not see the end of its job, the next try gets the same job back. If the job failed, the next try starts a new job.
+- A new execution of the workflow starts a new job. To get the same capture back, set **Idempotency Key** in **Options**.
 
 ## Trigger setup
 

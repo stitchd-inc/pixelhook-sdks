@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- The tools give the model the page title, the final URL and the error message of a failed capture
+  in `<untrusted_page_content>` delimiters, like the Markdown. If your code parses the JSON text of
+  `PixelhookScreenshotTool`, read `title` and `final_url` from `ToolMessage.artifact` instead.
+- `PixelhookExtractMarkdownTool` starts with the URL that you asked for. If the page redirected,
+  the final URL comes after the Markdown.
+- Opening delimiters inside a page are made harmless too, and closing delimiters in other letter
+  cases or with spaces.
+
 ## 0.2.2
 
 - README: the example API key starts with `pl_live_`, like real Pixelhook keys (it showed `ph_live_`).

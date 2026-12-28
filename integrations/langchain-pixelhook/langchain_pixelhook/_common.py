@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import urllib.parse
 from collections.abc import Mapping, Sequence
 from typing import Any, Optional
@@ -21,6 +22,7 @@ CONTENT_FORMATS = ("markdown", "text")
 RESERVED_CAPTURE_OPTIONS = frozenset({"url", "html", "formats"})
 
 UNTRUSTED_TAG = "untrusted_page_content"
+_UNTRUSTED_DELIMITER = re.compile(f"<(?=/?{UNTRUSTED_TAG})", re.IGNORECASE)
 
 
 def resolve_client(
@@ -130,8 +132,8 @@ def truncate(text: str, max_chars: Optional[int]) -> tuple[str, bool]:
 
 
 def wrap_untrusted(text: str) -> str:
-    """Wrap page content in delimiters so a model can tell it apart from instructions. A closing
-    delimiter inside the page is defused so the page cannot end the block early."""
-    closing = f"</{UNTRUSTED_TAG}>"
-    safe = text.replace(closing, f"&lt;/{UNTRUSTED_TAG}>")
-    return f"<{UNTRUSTED_TAG}>\n{safe}\n{closing}"
+    """Wrap page content in delimiters so a model can tell it apart from instructions. Opening
+    and closing delimiters inside the page are defused, in any letter case and with any spaces or
+    attributes (the same rule as Pixelhook's MCP server), so the page cannot end the block early."""
+    safe = _UNTRUSTED_DELIMITER.sub("&lt;", text)
+    return f"<{UNTRUSTED_TAG}>\n{safe}\n</{UNTRUSTED_TAG}>"

@@ -1,6 +1,7 @@
 import type { IBinaryData, IDataObject } from 'n8n-workflow';
 import { NodeApiError, NodeOperationError } from 'n8n-workflow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PixelhookApi } from '../credentials/PixelhookApi.credentials';
 import { Pixelhook } from '../nodes/Pixelhook/Pixelhook.node';
 import { CLIENT_ID } from '../nodes/Pixelhook/GenericFunctions';
 import { fakeContext, type FakeResponse } from './helpers';
@@ -176,6 +177,164 @@ describe('Capture > Create', () => {
 		await expect(new Pixelhook().execute.call(fake.context)).rejects.toThrow(
 			'at most one image format',
 		);
+		expect(fake.requests).toHaveLength(0);
+	});
+});
+
+describe('Capture > Create with a preset', () => {
+	it("keeps the preset's values and downloads the file it produced", async () => {
+		const { items, requests } = await run(
+			{
+				resource: 'capture',
+				operation: 'create',
+				url: 'https://example.com',
+				formats: ['png'],
+				deviceProfile: 'desktop',
+				fullPage: false,
+				options: { preset: 'invoices' },
+			},
+			[
+				{ statusCode: 202, body: { id: 'cap_1', status: 'queued' } },
+				{ body: { capture: { ...completedCapture, formats: ['pdf'] } } },
+				{ headers: { 'content-type': 'application/pdf' }, body: Buffer.from('%PDF') },
+			],
+		);
+		expect(requests[0].body).toEqual({ url: 'https://example.com', preset: 'invoices' });
+		expect(requests[2].qs).toEqual({ kind: 'pdf' });
+		expect((items[0].binary?.data as IBinaryData).fileName).toBe('cap_1.pdf');
+	});
+});
+
+describe('temporary failures', () => {
+	const params = {
+		resource: 'markdown',
+		operation: 'extract',
+		url: 'https://example.com',
+		timeout: 60,
+		options: {},
+	};
+	const accepted = { statusCode: 202, body: { id: 'cap_1', status: 'queued' } };
+	const finished = { body: { capture: completedCapture } };
+	const badGateway = { statusCode: 502, body: 'Bad gateway' };
+	const reset = { networkError: 'read ECONNRESET' };
+	const keyOf = (request: { headers?: unknown }) =>
+		(request.headers as Record<string, string>)['Idempotency-Key'];
+
+	it('keeps waiting for a job when status checks fail', async () => {
+		const { items, requests } = await run(params, [
+			accepted,
+			...Array(5).fill(badGateway),
+			reset,
+			{ statusCode: 429, body: { error: { code: 'RATE_LIMITED', message: 'Slow down' } } },
+			finished,
+		]);
+		expect(items[0].json.id).toBe('cap_1');
+		expect(requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+	});
+
+	it('submits again with the same key after a dropped connection', async () => {
+		const { requests } = await run(params, [
+			reset,
+			{
+				statusCode: 409,
+				headers: { 'Retry-After': '1' },
+				body: { error: { code: 'IDEMPOTENCY_KEY_IN_USE', message: 'In progress' } },
+			},
+			accepted,
+			finished,
+		]);
+		expect(requests.slice(0, 3).map((r) => r.method)).toEqual(['POST', 'POST', 'POST']);
+		expect(new Set(requests.slice(0, 3).map(keyOf)).size).toBe(1);
+	});
+
+	it('does not repeat a DELETE whose result is unknown', async () => {
+		const fake = fakeContext({
+			params: { resource: 'capture', operation: 'delete', captureId: 'cap_1' },
+			responses: [badGateway],
+		});
+		await expect(new Pixelhook().execute.call(fake.context)).rejects.toThrow('HTTP_502');
+		expect(fake.requests).toHaveLength(1);
+	});
+
+	it('gets the same job when Retry On Fail runs the node after an unfinished wait', async () => {
+		const attempt = async (responses: FakeResponse[], executionId: string) => {
+			const fake = fakeContext({ params: { ...params, timeout: 5 }, responses, executionId });
+			const error = await new Pixelhook().execute.call(fake.context).then(
+				() => null,
+				(e: NodeOperationError) => e,
+			);
+			return { error, key: keyOf(fake.requests[0]) };
+		};
+		const first = await attempt([accepted, ...Array(30).fill(badGateway)], 'exec-a');
+		expect(first.error?.message).toContain('Capture cap_1 did not finish within 5 seconds');
+		expect(first.error?.description).toContain('HTTP_502');
+		expect(first.error?.context.output).toMatchObject({ id: 'cap_1' });
+
+		const second = await attempt([accepted, finished], 'exec-a');
+		expect(second).toEqual({ error: null, key: first.key });
+		// The job has ended: the next run is a new job. So is a run in another execution.
+		expect((await attempt([accepted, finished], 'exec-a')).key).not.toBe(first.key);
+		expect((await attempt([accepted, finished], 'exec-b')).key).not.toBe(first.key);
+	});
+
+	it('starts a new job when Retry On Fail runs the node after a failed capture', async () => {
+		const keys = [];
+		for (let i = 0; i < 2; i++) {
+			const fake = fakeContext({
+				params,
+				executionId: 'exec-c',
+				responses: [accepted, { body: { capture: { id: 'cap_1', status: 'failed' } } }],
+			});
+			await expect(new Pixelhook().execute.call(fake.context)).rejects.toThrow('Capture cap_1');
+			keys.push(keyOf(fake.requests[0]));
+		}
+		expect(keys[0]).not.toBe(keys[1]);
+	});
+
+	it("keeps the job's ID when a status check is refused", async () => {
+		const { items } = await run(
+			params,
+			[accepted, { statusCode: 401, body: { error: { code: 'INVALID_API_KEY', message: 'No' } } }],
+			true,
+		);
+		expect(items[0].json).toEqual({ error: 'INVALID_API_KEY: No', id: 'cap_1' });
+	});
+});
+
+describe('credentials', () => {
+	const credential = new PixelhookApi();
+	const credentials = { apiKey: 'pl_live_test' };
+
+	it('adds the key to https requests and keeps other headers', async () => {
+		const options = await credential.authenticate(credentials, {
+			url: 'https://pixelhook.test/x',
+			headers: { Accept: 'application/json' },
+		});
+		expect(options.headers).toEqual({
+			Accept: 'application/json',
+			Authorization: 'Bearer pl_live_test',
+		});
+	});
+
+	it('never adds the key to a clear-text request, the credential test included', async () => {
+		for (const options of [
+			{ url: 'http://pixelhook.test/x' },
+			{ url: '/api/v1/flows', baseURL: 'http://pixelhook.test' },
+		]) {
+			await expect(credential.authenticate(credentials, options)).rejects.toThrow('https://');
+			expect(options).not.toHaveProperty('headers');
+		}
+		const local = { url: '/api/v1/flows', baseURL: 'http://localhost:3000' };
+		await expect(credential.authenticate(credentials, local)).resolves.toHaveProperty('headers');
+	});
+
+	it('explains an insecure base URL before any request', async () => {
+		const fake = fakeContext({
+			params: { resource: 'capture', operation: 'get', captureId: 'cap_1' },
+			responses: [],
+			baseUrl: 'http://pixelhook.test',
+		});
+		await expect(new Pixelhook().execute.call(fake.context)).rejects.toThrow('must use https://');
 		expect(fake.requests).toHaveLength(0);
 	});
 });

@@ -13,6 +13,8 @@ export interface FakeResponse {
 	statusCode?: number;
 	headers?: IDataObject;
 	body?: unknown;
+	/** Reject the request with this error, like a dropped connection. */
+	networkError?: string;
 }
 
 export interface FakeContextOptions {
@@ -20,6 +22,7 @@ export interface FakeContextOptions {
 	responses: FakeResponse[];
 	continueOnFail?: boolean;
 	baseUrl?: string;
+	executionId?: string;
 }
 
 /** A minimal stand-in for n8n's IExecuteFunctions: records requests and replays responses. */
@@ -29,6 +32,7 @@ export function fakeContext(options: FakeContextOptions) {
 	const context = {
 		getInputData: () => [{ json: {} }],
 		getNode: () => testNode,
+		getExecutionId: () => options.executionId ?? 'exec-1',
 		continueOnFail: () => options.continueOnFail ?? false,
 		getNodeParameter: (name: string, _itemIndex: number, fallback?: unknown) =>
 			name in options.params ? options.params[name] : fallback,
@@ -46,6 +50,7 @@ export function fakeContext(options: FakeContextOptions) {
 				requests.push(request);
 				const next = responses.shift();
 				if (!next) throw new Error(`no fake response left for ${request.method} ${request.url}`);
+				if (next.networkError) throw new Error(next.networkError);
 				return { statusCode: 200, headers: {}, body: {}, ...next };
 			},
 			prepareBinaryData: async (data: Buffer, fileName?: string, mimeType?: string) => ({
