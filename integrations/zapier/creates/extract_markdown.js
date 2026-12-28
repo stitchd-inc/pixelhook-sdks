@@ -4,7 +4,7 @@ const { submitAndWait, idempotencyField } = require('../lib/common');
 
 const perform = async (z, bundle) => {
   const url = String(bundle.inputData.url || '').trim();
-  const capture = await submitAndWait(z, bundle, { url, formats: ['markdown'] });
+  const { result: capture } = await submitAndWait(z, bundle, { url, formats: ['markdown'] });
   return {
     id: capture.id,
     status: capture.status,

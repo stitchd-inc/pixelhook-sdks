@@ -25,6 +25,18 @@ const PROXY_COUNTRIES = [
 // Zapier can send booleans as strings ("true", "false", "yes", "no").
 const toBool = (value) => value === true || /^(true|yes|1)$/i.test(String(value));
 
+/**
+ * The values that this action's fields start with. Zapier saves them in the step, so a value like
+ * this does not show that the user chose it. The API lets every value sent override the preset:
+ * with a preset, these are left out unless the user lists the field in "Override Preset".
+ */
+const FIELD_DEFAULTS = {
+  formats: 'png',
+  deviceProfile: 'desktop',
+  fullPage: false,
+  blockAdsAndBanners: false,
+};
+
 const perform = async (z, bundle) => {
   const input = bundle.inputData;
   const url = String(input.url || '').trim();
@@ -45,7 +57,8 @@ const perform = async (z, bundle) => {
   const selectors = Object.fromEntries(
     Object.entries(input.extractSelectors || {}).filter(([, selector]) => selector),
   );
-  if (formats.includes('json') && Object.keys(selectors).length === 0) {
+  // A preset can hold the selectors; the API checks the merged options.
+  if (formats.includes('json') && !input.preset && Object.keys(selectors).length === 0) {
     throw new z.errors.Error(
       'The "json" format needs at least one Extract Selector (a name and a CSS selector).',
       'InvalidInput',
@@ -68,10 +81,19 @@ const perform = async (z, bundle) => {
     if (input[key] !== undefined && input[key] !== null && input[key] !== '') body[key] = toBool(input[key]);
   }
 
-  const result = await submitAndWait(z, bundle, body);
+  if (input.preset) {
+    const forced = [].concat(input.overridePreset || []);
+    for (const [key, value] of Object.entries(FIELD_DEFAULTS)) {
+      // String() also turns a list with one format into that format.
+      if (String(body[key]) === String(value) && !forced.includes(key)) delete body[key];
+    }
+  }
+
+  const { result, formats: captured } = await submitAndWait(z, bundle, body);
 
   // Attach the main file: the image if one was requested, otherwise the PDF.
-  const fileKind = imageFormats[0] || (formats.includes('pdf') ? 'pdf' : null);
+  const fileKind =
+    captured.find((f) => IMAGE_FORMATS.includes(f)) || (captured.includes('pdf') ? 'pdf' : null);
   result.file =
     fileKind && result.hasArtifact
       ? z.dehydrateFile(hydrators.downloadArtifact, {
@@ -179,7 +201,22 @@ module.exports = {
         key: 'preset',
         label: 'Preset',
         required: false,
-        helpText: 'The ID or name of a saved Pixelhook preset. Options you set here override it.',
+        helpText:
+          'The ID or name of a saved Pixelhook preset. Options you set here override it. Formats, Device, Full Page and Block Ads override it only when you change them from the values they start with (png, desktop, no, no).',
+      },
+      {
+        key: 'overridePreset',
+        label: 'Override Preset',
+        list: true,
+        required: false,
+        choices: {
+          formats: 'Formats',
+          deviceProfile: 'Device',
+          fullPage: 'Full Page',
+          blockAdsAndBanners: 'Block Ads and Cookie Banners',
+        },
+        helpText:
+          'Only with a Preset: fields above whose value must replace the preset\'s, also when it is the value they start with.',
       },
       {
         key: 'extractSelectors',

@@ -1,5 +1,7 @@
 'use strict';
 
+const { createHash } = require('node:crypto');
+
 const { version } = require('../package.json');
 
 const CLIENT_ID = `pixelhook-zapier/${version}`;
@@ -80,19 +82,51 @@ const handleErrors = async (response, z) => {
 };
 
 /**
- * Call `get` until `isDone(result)` or the time budget (from `startedAt`) runs out, then return
- * the last result. Delays grow 1 s, 2 s, 4 s, then 5 s.
+ * Read a submitted job's status at `path` until `isDone(body)` or the time budget (from
+ * `startedAt`) runs out. Delays grow 1 s, 2 s, 4 s, then 5 s.
+ *
+ * Never throws: an error here would make Zapier run the whole step again, which starts (and
+ * charges for) a second job. Returns the last body read (`{}` if none) and `problem`, the reason
+ * why the last status check failed (null when it did not).
  */
-const pollUntil = async (get, isDone, startedAt) => {
+const pollJob = async (z, path, isDone, startedAt) => {
   const deadline = startedAt + timing.budgetMs;
   let delay = timing.firstDelayMs;
+  let body = {};
   for (;;) {
-    const result = await get();
-    if (isDone(result) || Date.now() + delay > deadline) return result;
-    await sleep(delay);
+    let problem = null;
+    let wait = delay;
+    let final = false;
+    try {
+      const response = await z.request({
+        url: apiUrl(path),
+        skipThrowForStatus: true,
+        // A request that hangs must not outlive the step.
+        timeout: Math.max(1000, deadline - Date.now()),
+      });
+      if (response.status < 400) {
+        body = response.data || {};
+        if (isDone(body)) return { body, problem };
+      } else {
+        const error = (response.data && response.data.error) || {};
+        problem = error.message || `Pixelhook returned HTTP ${response.status}.`;
+        // Only a rate limit or a server error can pass by itself.
+        final = response.status < 500 && response.status !== 429;
+        const retryAfter = parseInt(response.headers.get('retry-after'), 10);
+        if (retryAfter > 0) wait = Math.max(wait, retryAfter * 1000);
+      }
+    } catch (error) {
+      problem = error.message;
+    }
+    if (final || Date.now() + wait > deadline) return { body, problem };
+    await sleep(wait);
     delay = Math.min(delay * 2, timing.maxDelayMs);
   }
 };
+
+/** The `note` of a job that has not ended: `note`, and why its status is not known. */
+const pendingNote = (note, problem) =>
+  problem ? `${note} The last status check failed: ${problem}` : note;
 
 const isTerminal = (status) => TERMINAL.has(status);
 
@@ -104,7 +138,13 @@ const isTerminal = (status) => TERMINAL.has(status);
 const idempotencyKey = (bundle, kind) => {
   const own = String(bundle.inputData.idempotencyKey || '').trim();
   if (!own) return undefined;
-  return `${kind}-${own}`.replace(/[^\x21-\x7e]/g, '').slice(0, 255) || undefined;
+  const key = `${kind}-${own}`.replace(/[^\x21-\x7e]/g, '');
+  // The API takes 1-255 printable ASCII characters. Two values that differ only in what would be
+  // removed or cut off must not share a key (and so a job): send a hash of the value instead.
+  if (/[^\x00-\x7f]/.test(own) || key.length > 255) {
+    return `${kind}-${createHash('sha256').update(own).digest('hex')}`;
+  }
+  return key;
 };
 
 const idempotencyField = {
@@ -112,7 +152,7 @@ const idempotencyField = {
   label: 'Idempotency Key',
   required: false,
   helpText:
-    'Optional. Pixelhook returns the first job for a repeated key (for 24 hours) instead of starting a new one. Map a unique value from your trigger, such as a row ID, to make sure each item is processed only once. 1-255 printable characters, no spaces.',
+    'Optional. Pixelhook returns the first job for a repeated key (for 24 hours) instead of starting a new one. Map a unique value from your trigger, such as a row ID, to make sure each item is processed only once. Spaces are ignored.',
 };
 
 /** A capture record as flat Zapier output. */
@@ -199,8 +239,9 @@ const PENDING_NOTE =
   'Use the "Find Capture" search with this ID in a later step (for example after a Delay) to get the result.';
 
 /**
- * Submit a capture and poll until it ends or the time budget runs out. Returns the flat record;
- * throws when the capture failed or was blocked.
+ * Submit a capture and poll until it ends or the time budget runs out. Returns the flat record as
+ * `result` and the capture's formats (chosen by the preset when `body` has none); throws when the
+ * capture failed or was blocked.
  */
 const submitAndWait = async (z, bundle, body) => {
   const startedAt = Date.now();
@@ -213,16 +254,13 @@ const submitAndWait = async (z, bundle, body) => {
   });
   const id = accepted.data.id;
 
-  const capture = await pollUntil(
-    async () => {
-      const response = await z.request({
-        url: apiUrl(`/api/v1/captures/${encodeURIComponent(id)}`),
-      });
-      return response.data.capture;
-    },
-    (c) => isTerminal(c.status),
+  const polled = await pollJob(
+    z,
+    `/api/v1/captures/${encodeURIComponent(id)}`,
+    (b) => isTerminal(b.capture && b.capture.status),
     startedAt,
   );
+  const capture = polled.body.capture || { status: accepted.data.status || 'queued' };
 
   if (capture.status === 'failed' || capture.status === 'blocked') {
     const code = capture.errorCode || (capture.error && capture.error.code) || 'CAPTURE_FAILED';
@@ -232,8 +270,8 @@ const submitAndWait = async (z, bundle, body) => {
   }
 
   const result = flattenCapture({ ...capture, id: capture.id || id });
-  result.note = isTerminal(capture.status) ? null : PENDING_NOTE;
-  return result;
+  result.note = isTerminal(capture.status) ? null : pendingNote(PENDING_NOTE, polled.problem);
+  return { result, formats: body.formats || capture.formats || [] };
 };
 
 const flattenRun = (run) => ({
@@ -277,7 +315,8 @@ module.exports = {
   apiUrl,
   addHeaders,
   handleErrors,
-  pollUntil,
+  pollJob,
+  pendingNote,
   isTerminal,
   idempotencyKey,
   idempotencyField,

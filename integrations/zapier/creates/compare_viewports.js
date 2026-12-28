@@ -2,7 +2,8 @@
 
 const {
   apiUrl,
-  pollUntil,
+  pollJob,
+  pendingNote,
   isTerminal,
   idempotencyKey,
   idempotencyField,
@@ -33,13 +34,9 @@ const perform = async (z, bundle) => {
   });
   const id = accepted.data.id;
 
-  const data = await pollUntil(
-    async () => {
-      const response = await z.request({
-        url: apiUrl(`/api/v1/comparisons/${encodeURIComponent(id)}`),
-      });
-      return response.data;
-    },
+  const { body: data, problem } = await pollJob(
+    z,
+    `/api/v1/comparisons/${encodeURIComponent(id)}`,
     (d) => isTerminal(d.comparison && d.comparison.status),
     startedAt,
   );
@@ -78,7 +75,7 @@ const perform = async (z, bundle) => {
       contentParityPct: r.contentParityPct,
       latencyDeltaMs: r.latencyDeltaMs,
     })),
-    note: isTerminal(status) ? null : PENDING_NOTE,
+    note: isTerminal(status) ? null : pendingNote(PENDING_NOTE, problem),
   };
 };
 
