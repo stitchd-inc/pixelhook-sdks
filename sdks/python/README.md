@@ -16,7 +16,7 @@ Requires Python 3.9+ (uses only the Python standard library — zero external de
 import os
 from pixelhook import PixelhookClient
 
-# timeout=60 seconds per attempt and max_retries=2 by default (see "Errors, Timeouts and Retries")
+# timeout=60 seconds and max_retries=2 by default (see "Errors, Timeouts and Retries")
 client = PixelhookClient(api_key=os.environ["PIXELHOOK_API_KEY"])
 
 # Capture AVIF screenshot + Markdown in a single navigation. Captures are asynchronous:
@@ -64,7 +64,9 @@ When the organization, project or API key requires zero retention, an audit need
 
 To embed a screenshot in a page (`<img src>`), use a signed render URL:
 `create_signed_render_url()` signs it locally with a project render signing key (no network
-request), `sign_render_url()` asks the API to sign it. It is the one synchronous, cached path.
+request), `sign_render_url()` asks the API to sign it. It is the one synchronous, cached path. The
+API refuses a target URL longer than 2000 characters or with a `|` in it, so
+`create_signed_render_url()` raises `ValueError` for these: write `|` as `%7C`.
 
 `redaction` accepts `emails`, `phones`, `credit_cards`, `ssn`, `tokens`, `custom_regex` and
 `mask_selectors` (camelCase keys work too). Video captures accept `video_duration_ms` and
@@ -77,7 +79,12 @@ Every failure raises `PixelhookError` with `status` (HTTP status, `0` when no re
 `TIMEOUT`, `CONNECTION_ERROR` and `INVALID_RESPONSE`. When `capture()` finds that the capture ran but
 failed, it raises with status 422, the capture's `errorCode` as `code`, and the record in
 `err.body`. A job still running after `wait_timeout` raises code `JOB_TIMEOUT` (the job keeps
-running: read it later with `get_capture()`).
+running: read it later with `get_capture()`, or stop it with `cancel_capture()`). The wait limit
+counts from the submission and includes the retries of each poll.
+
+`timeout` limits every wait on the connection in each attempt: connecting, and each read of the
+response. It does not limit the attempt as a whole, so a response that keeps arriving slowly can
+take longer.
 
 When Pixelhook cannot be reached, or the connection breaks, the SDK raises
 `PixelhookConnectionError` (a subclass of `PixelhookError`, `code == "CONNECTION_ERROR"`,
@@ -486,6 +493,14 @@ if page["nextCursor"]:
     client.list_captures(limit=50, cursor=page["nextCursor"])
 for capture in client.iter_captures():
     print(capture["id"], capture["expired"])
+
+# Only some statuses. The loop can delete the captures it gets.
+for capture in client.iter_captures(status=["failed", "blocked"]):
+    client.delete_capture(capture["id"])
+
+# Stop a job that is still queued or running (409 CAPTURE_FINISHED / RUN_FINISHED when it is done)
+client.cancel_capture("cap_123")  # refunds its credits; it ends as failed, CANCELLED
+client.cancel_flow_run("flow_123", "run_123")  # pages already captured are kept and charged
 
 audits = client.list_audits("proj_123")["audits"]  # newest first, at most 100
 comparisons = client.list_comparisons("proj_123")["comparisons"]

@@ -1,5 +1,28 @@
 # Changelog
 
+## 3.4.0 (2026-12-28)
+
+New:
+
+- `cancel_capture()` and `cancel_flow_run()` stop a queued or running job.
+- `list_captures()` and `iter_captures()` take `status` (`"completed"`, `"failed"`, `"blocked"`, or a
+  list).
+
+Fixed:
+
+- `iter_captures()` no longer fails with `INVALID_CURSOR` when the loop deletes the captures it gets. It
+  now requests the next page before it hands out the last capture of a page.
+- `verify_webhook_signature()` and `verify_webhook()` return `False` for a timestamp with non-ASCII
+  digits and for a `str` payload that is not valid Unicode. They raised `UnicodeEncodeError`.
+- `wait_timeout` includes the retries of a poll. A long `Retry-After` could exceed it, and could raise
+  the 429 instead of `JOB_TIMEOUT`.
+- Whitespace around `api_key` is removed. A key with a line break, space or other invalid character
+  raises `ValueError` when it is set, with a message that does not contain the key.
+- `create_signed_render_url()` raises `ValueError` for a URL longer than 2000 characters, and for a `|`
+  in the URL, project id or device profile. The API always refused these render URLs.
+- An empty, `.` or `..` id raises `ValueError`.
+- The documentation of `timeout` says what it limits: each wait on the connection, not a whole attempt.
+
 ## 3.3.0 (2026-12-27)
 
 - New capture format `accessibility` (+1 credit): checks the rendered page against WCAG 2.2 A and AA.
