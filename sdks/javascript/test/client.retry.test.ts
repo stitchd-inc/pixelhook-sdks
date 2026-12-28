@@ -68,6 +68,41 @@ describe("maxRetries option", () => {
   });
 });
 
+describe("wait limit", () => {
+  it("does not sleep past timeoutMs for a Retry-After", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({}, 429, { "Retry-After": "6" }));
+    const started = Date.now();
+    const err = await settle(client().waitForCapture("cap_1", { timeoutMs: 1000 }));
+    expect(err).toMatchObject({ code: "JOB_TIMEOUT", status: 0 });
+    expect(Date.now() - started).toBeLessThanOrEqual(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("aborts a poll that hangs past timeoutMs", async () => {
+    vi.useRealTimers();
+    fetchMock.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        }),
+    );
+    await expect(
+      client({ maxRetries: 0 }).waitForCapture("cap_1", { timeoutMs: 30 }),
+    ).rejects.toMatchObject({ code: "JOB_TIMEOUT" });
+  });
+
+  it("still polls once with timeoutMs: 0, and accepts Infinity", async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ capture: { id: "cap_1", status: "completed" } }),
+    );
+    for (const timeoutMs of [0, Infinity]) {
+      await expect(client().waitForCapture("cap_1", { timeoutMs })).resolves.toMatchObject({
+        id: "cap_1",
+      });
+    }
+  });
+});
+
 describe("Retry-After and backoff", () => {
   it("honors Retry-After seconds on a 429, then succeeds", async () => {
     fetchMock

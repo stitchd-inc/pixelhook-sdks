@@ -404,6 +404,29 @@ describe("redirects", () => {
     expect(Buffer.from(out).toString()).toBe("from-storage");
     expect(seen).toEqual([{ url: "/bucket/obj.png", auth: undefined }]);
   });
+
+  it("does not send a request body on to another origin", async () => {
+    seen.length = 0;
+    api.on("POST", "/api/v1/audits", (_r, res) => {
+      res.writeHead(307, { Location: `${otherBase}/collect` });
+      res.end();
+    });
+    await expect(
+      client.submitAudit({ url: "https://a.com", webhookSecret: "whsec" }),
+    ).rejects.toMatchObject({ status: 307 });
+    expect(seen).toEqual([]);
+  });
+
+  it("follows a same-origin 308 with the body and the API key", async () => {
+    api.on("POST", "/api/v1/comparisons", (_r, res) => {
+      res.writeHead(308, { Location: "/api/v1/captures" });
+      res.end();
+    });
+    await client.submitComparison({ url: "https://a.com" });
+    const last = api.requests.at(-1);
+    expect(last).toMatchObject({ method: "POST", path: "/api/v1/captures" });
+    expect(last?.body).toMatchObject({ url: "https://a.com" });
+  });
 });
 
 describe("IPv6 loopback base URL", () => {

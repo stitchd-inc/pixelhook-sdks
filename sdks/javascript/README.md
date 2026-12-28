@@ -74,7 +74,8 @@ When the organization, project or API key requires zero retention, an audit need
 
 To embed a screenshot in a page (`<img src>`), use a signed render URL: `createSignedRenderUrl()`
 signs it locally with a project render signing key (no network request), `signRenderUrl()` asks
-the API to sign it. It is the one synchronous, cached path.
+the API to sign it. It is the one synchronous, cached path. The API refuses a target URL longer than
+2000 characters or with a `|` in it, so `createSignedRenderUrl()` throws for these: write `|` as `%7C`.
 
 ## Errors, Timeouts and Retries
 
@@ -82,7 +83,8 @@ Every API error rejects with a `PixelhookError` carrying `status`, `code` and, w
 JSON, the parsed `body`. When `capture()` finds that the capture ran but failed, it rejects with
 status 422, the capture's `errorCode` as `code`, and the capture record in `err.body`. A request that
 exceeds `timeoutMs` rejects with `code: "TIMEOUT"`; a job still running after the wait limit rejects
-with `code: "JOB_TIMEOUT"` (the job keeps running: read it later with `getCapture()`).
+with `code: "JOB_TIMEOUT"` (the job keeps running: read it later with `getCapture()`, or stop it with
+`cancelCapture()`). The wait limit counts from the submission and includes the retries of each poll.
 
 When Pixelhook cannot be reached, or the connection breaks, the SDK rejects with a
 `PixelhookConnectionError` (a subclass of `PixelhookError`, `code: "CONNECTION_ERROR"`, `status: 0`).
@@ -527,6 +529,15 @@ const diffPng: Uint8Array = await client.getRunDiff(String(flow.id), "run_123");
 const { captures, nextCursor } = await client.listCaptures({ limit: 50 });
 if (nextCursor) await client.listCaptures({ limit: 50, cursor: nextCursor });
 for await (const capture of client.iterateCaptures()) console.log(capture.id, capture.expired);
+
+// Only some statuses. The loop can delete the captures it gets.
+for await (const capture of client.iterateCaptures({ status: ["failed", "blocked"] })) {
+  await client.deleteCapture(String(capture.id));
+}
+
+// Stop a job that is still queued or running (409 CAPTURE_FINISHED / RUN_FINISHED when it is done)
+await client.cancelCapture("cap_123"); // refunds its credits; it ends as failed, CANCELLED
+await client.cancelFlowRun("flow_123", "run_123"); // pages already captured are kept and charged
 
 const { audits } = await client.listAudits("proj_123"); // newest first, at most 100
 const { comparisons } = await client.listComparisons("proj_123");
