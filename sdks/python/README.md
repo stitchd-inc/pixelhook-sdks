@@ -68,8 +68,13 @@ request), `sign_render_url()` asks the API to sign it. It is the one synchronous
 API refuses a target URL longer than 2000 characters or with a `|` in it, so
 `create_signed_render_url()` raises `ValueError` for these: write `|` as `%7C`.
 
-`redaction` accepts `emails`, `phones`, `credit_cards`, `ssn`, `tokens`, `custom_regex` and
-`mask_selectors` (camelCase keys work too). Video captures accept `video_duration_ms` and
+`redaction` accepts `emails`, `phones`, `credit_cards`, `ssn`, `tokens`, `custom_regex`,
+`mask_selectors` and `fail_on_error` (camelCase keys work too). `custom_regex` cannot always be
+applied: the pattern can be invalid or too slow, or the page can have too much text. By default, the
+capture then completes with a warning in its `diagnostics`, and the pattern did not redact the text.
+With `"fail_on_error": True`, the capture fails with `REDACTION_FAILED`, and you are not charged for it.
+
+Video captures accept `video_duration_ms` and
 `scroll_video`.
 
 ## Errors, Timeouts and Retries

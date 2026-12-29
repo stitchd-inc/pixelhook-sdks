@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+- `captureScreenshot` uses `deviceProfile` and `fullPage` from `captureOptions` when the model does not
+  choose them. It always sent `desktop` and `false`.
 - The model gets the page title, the final URL and the error message of a failed capture in
   `<untrusted_page_content>` delimiters, like the Markdown. The tool output that your code reads
   has the same shape and values as before. The message of the `PixelhookError` that a tool throws

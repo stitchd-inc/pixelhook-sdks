@@ -69,6 +69,12 @@ The node sends the key as `Authorization: Bearer <key>` and identifies itself wi
 { "waitMs": 2000, "resizeWidth": 800, "failOn4xx": true, "webhookUrl": "https://n8n.example.com/webhook/..." }
 ```
 
+To redact text with your own pattern, use `redaction`. With `failOnError`, the capture fails with `REDACTION_FAILED`, free of charge, when the pattern cannot be applied. Without it, the capture completes and the pattern did not redact the text:
+
+```json
+{ "redaction": { "customRegex": "ORD-\\d{6}", "failOnError": true } }
+```
+
 Fields that you set in the node win over the same keys in the JSON.
 
 The finished capture has a `diagnostics` object: `summary` (one line, for example `stealth (auto): used, challenge cleared; proxy (de): 1.2 MB`), `stealth`, `network`, `warnings` and `challengeDetected`.

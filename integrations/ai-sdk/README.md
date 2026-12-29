@@ -116,6 +116,12 @@ pixelhookTools({
   first 5 MB, then 2 per further MB, at most 75. It cannot be combined with your own `proxy`.
 - The tools do not let the model choose stealth or the proxy: they cost extra credits and need a
   paid plan, so your application decides.
+- To redact text with your own pattern, set `redaction` in `captureOptions`, for example
+  `{ customRegex: "ORD-\\d{6}", failOnError: true }`. With `failOnError`, a capture fails with `REDACTION_FAILED`, free of charge,
+  when the pattern cannot be applied. Without it, the capture completes and the pattern did not redact
+  the text. The TypeScript type of `failOnError` needs `@pixelhook/sdk` 3.5.0 or later.
+- `captureScreenshot` uses `deviceProfile` and `fullPage` from `captureOptions` when the model does not
+  choose them.
 - `deviceProfile` is one of `desktop` (default), `desktop_1440p`, `desktop_4k`, `laptop`,
   `ipad_pro`, `iphone_15_pro` or `pixel_8`. `DEVICE_PROFILES` exports the list.
 - `includeScreenshotImage: true` downloads each screenshot and sends it to the model as an image

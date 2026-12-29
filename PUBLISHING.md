@@ -93,15 +93,10 @@ The Zapier app is not on a registry: push it with the Zapier CLI (see [`integrat
 
 ### One-time setup per package
 
-**npm (`n8n-nodes-pixelhook`, `@pixelhook/ai-sdk`).** npm adds a trusted publisher only to a package that exists, so the first version needs a token:
+**npm (`n8n-nodes-pixelhook`, `@pixelhook/ai-sdk`).** Both packages have a trusted publisher, so the workflow needs no token. npm adds a trusted publisher only to a package that exists. For a new package:
 
-1. Create a short-lived granular access token on npmjs.com that can publish the package (for `@pixelhook/ai-sdk`, the `@pixelhook` scope).
-2. Save it as the `NPM_TOKEN` repository secret (**Settings** > **Secrets and variables** > **Actions**).
-3. Push the package's tag (or run the workflow by hand) to publish the first version.
-4. Delete the `NPM_TOKEN` secret and revoke the token.
-5. On the package page, open **Settings** > **Trusted Publisher**, select **GitHub Actions** and enter: organization `stitchd-inc`, repository `pixelhook-sdks`, workflow filename `publish-integrations.yml`, environment `npm`. Save.
-
-Later versions need no token.
+1. Publish the first version by hand from the package's folder: `npm login`, then `npm publish --access public`.
+2. On the package page, open **Settings** > **Trusted Publisher**, select **GitHub Actions** and enter: organization `stitchd-inc`, repository `pixelhook-sdks`, workflow filename `publish-integrations.yml`, environment `npm`. Save.
 
 **PyPI (`langchain-pixelhook`, `llama-index-readers-pixelhook`).** PyPI can trust a publisher before the project exists, so no token is needed:
 

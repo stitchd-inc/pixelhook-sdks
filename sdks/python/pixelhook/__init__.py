@@ -18,7 +18,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 from typing import Any, Callable, NamedTuple
 
-__version__ = "3.4.1"
+__version__ = "3.5.0"
 _CLIENT_ID = f"pixelhook-python/{__version__}"
 _DEFAULT_BASE_URL = "https://pixelhook.dev"
 
@@ -517,6 +517,7 @@ _REDACTION_KEYS = {
     "credit_cards": "creditCards",
     "custom_regex": "customRegex",
     "mask_selectors": "maskSelectors",
+    "fail_on_error": "failOnError",
 }
 
 
@@ -676,7 +677,8 @@ class PixelhookClient:
     connection (connecting, and each read of the response), not the attempt as a whole: a response
     that keeps arriving slowly can take longer. ``max_retries`` (default 2, ``0``
     disables) retries failed requests: GET and DELETE on network errors, timeouts and HTTP 408,
-    429, 500, 502, 503 and 504. Job submissions (captures, batches, audits, comparisons, flow
+    429, 500, 502, 503 and 504. When a repeated DELETE finds nothing to delete, the first attempt
+    did it, so the call succeeds. Job submissions (captures, batches, audits, comparisons, flow
     runs) send an ``Idempotency-Key`` header (a new UUID per call, reused on its retries, or your
     own ``idempotency_key``), so they are retried like GET, and on 409
     ``IDEMPOTENCY_KEY_IN_USE``, without creating a second job. Other POST, PATCH and PUT requests
@@ -726,9 +728,10 @@ class PixelhookClient:
 
     def _send(
         self, req: urllib.request.Request, deadline: _Deadline | None = None
-    ) -> tuple[int, bytes, urllib.error.HTTPError | None]:
-        """Send ``req`` with the retry policy. Returns ``(status, body, http_error)``; an HTTP
-        error status is returned (with its body), not raised. Raises ``PixelhookError`` code
+    ) -> tuple[int, bytes, urllib.error.HTTPError | None, bool]:
+        """Send ``req`` with the retry policy. Returns ``(status, body, http_error, repeated)``; an
+        HTTP error status is returned (with its body), not raised. ``repeated`` is true when the
+        server may have processed an earlier attempt. Raises ``PixelhookError`` code
         ``TIMEOUT`` or :class:`PixelhookConnectionError` once retries are used up, or the error of
         ``deadline`` as soon as the next retry would start after it."""
         has_idempotency_key = req.has_header("Idempotency-key")
@@ -742,6 +745,7 @@ class PixelhookClient:
             self._sleep(seconds)
 
         attempt = 0
+        repeated = False
         while True:
             attempts = attempt + 1
             can_retry = attempt < self.max_retries
@@ -767,16 +771,20 @@ class PixelhookClient:
                 else:
                     retryable = e.code == 429 or (e.code == 503 and retry_after is not None)
                 if can_retry and retryable:
+                    # A 429 was refused before it did anything.
+                    repeated = repeated or e.code != 429
                     pause(retry_after if retry_after is not None else _backoff(attempt))
                     attempt += 1
                     continue
-                return e.code, raw, e
+                return e.code, raw, e, repeated
             except _TRANSPORT_ERRORS as e:
                 if deadline is not None and time.monotonic() >= deadline.at:
                     raise deadline.error from e
                 timed_out = _is_timeout(e)
                 # A POST is retried only when it certainly never left this machine.
-                if can_retry and (idempotent or (not timed_out and _is_pre_send_failure(e))):
+                unsent = not timed_out and _is_pre_send_failure(e)
+                if can_retry and (idempotent or unsent):
+                    repeated = repeated or not unsent
                     pause(_backoff(attempt))
                     attempt += 1
                     continue
@@ -789,11 +797,12 @@ class PixelhookClient:
                 if deadline is not None and time.monotonic() >= deadline.at:
                     raise deadline.error from e
                 if can_retry and idempotent:
+                    repeated = True
                     pause(_backoff(attempt))
                     attempt += 1
                     continue
                 raise self._transport_error(e, "response", attempts) from e
-            return status, raw_body, None
+            return status, raw_body, None, repeated
 
     def _request(
         self,
@@ -802,7 +811,9 @@ class PixelhookClient:
         body: dict[str, Any] | None = None,
         idempotency_key: str | None = None,
         deadline: _Deadline | None = None,
+        gone: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        """``gone`` is the result when an earlier attempt of this call already deleted the item."""
         data = json.dumps(body).encode("utf-8") if body is not None else None
         headers = self._headers(json_body=True)
         if idempotency_key:
@@ -813,7 +824,7 @@ class PixelhookClient:
             method=method,
             headers=headers,
         )
-        status, raw_body, http_error = self._send(req, deadline)
+        status, raw_body, http_error, repeated = self._send(req, deadline)
         if http_error is not None:
             e = http_error
             raw = raw_body.decode("utf-8", errors="replace")
@@ -824,6 +835,14 @@ class PixelhookClient:
             err_obj = err_json.get("error") if isinstance(err_json, dict) else None
             if not isinstance(err_obj, dict):
                 err_obj = {}
+            # Only the API's own 404: a proxy also answers 404 while the API restarts.
+            if (
+                gone is not None
+                and repeated
+                and e.code == 404
+                and str(err_obj.get("code")).endswith("NOT_FOUND")
+            ):
+                return gone
             raise PixelhookError(
                 err_obj.get("message", raw), e.code, err_obj.get("code"), err_json
             ) from e
@@ -1066,7 +1085,11 @@ class PixelhookClient:
         record's ``byosDelivery["location"]``.
 
         ``redaction`` accepts ``emails``, ``phones``, ``credit_cards``/``creditCards``, ``ssn``,
-        ``tokens``, ``custom_regex``/``customRegex`` and ``mask_selectors``/``maskSelectors``.
+        ``tokens``, ``custom_regex``/``customRegex``, ``mask_selectors``/``maskSelectors`` and
+        ``fail_on_error``/``failOnError``. When ``custom_regex`` cannot be applied (invalid pattern,
+        time limit, too much text), the capture completes with a warning in its ``diagnostics``, and
+        the pattern did not redact the text. With ``fail_on_error`` it fails with
+        ``REDACTION_FAILED`` instead and is not charged.
 
         ``idempotency_key`` is sent as the ``Idempotency-Key`` header (1-255 printable ASCII
         characters). Without it the SDK uses a new UUID per call, so its retries never create a
@@ -1322,7 +1345,11 @@ class PixelhookClient:
 
     def delete_capture(self, capture_id: str) -> dict[str, Any]:
         """Delete a capture and its stored artifacts: ``{"ok": True, "deletedCaptureId"}``."""
-        return self._request(f"/api/v1/captures/{_quote(capture_id)}", "DELETE")
+        return self._request(
+            f"/api/v1/captures/{_quote(capture_id)}",
+            "DELETE",
+            gone={"ok": True, "deletedCaptureId": capture_id},
+        )
 
     def _download(self, path: str, what: str) -> bytes:
         """GET a binary body. Errors keep the API's error code and message when the body is
@@ -1330,7 +1357,7 @@ class PixelhookClient:
         req = urllib.request.Request(
             f"{self.base_url}{path}", method="GET", headers=self._headers(json_body=False)
         )
-        _status, body, http_error = self._send(req)
+        _status, body, http_error, _repeated = self._send(req)
         if http_error is not None:
             message = f"Failed to download {what} ({http_error.code})"
             code = None
@@ -1463,7 +1490,11 @@ class PixelhookClient:
 
     def delete_preset(self, preset_id: str) -> dict[str, Any]:
         """``{"ok": True, "deletedPresetId"}``."""
-        return self._request(f"/api/v1/presets/{_quote(preset_id)}", "DELETE")
+        return self._request(
+            f"/api/v1/presets/{_quote(preset_id)}",
+            "DELETE",
+            gone={"ok": True, "deletedPresetId": preset_id},
+        )
 
     # --- Capture Flows ---
 
@@ -1530,7 +1561,11 @@ class PixelhookClient:
         return body.get("integrations", [])
 
     def delete_flow(self, flow_id: str) -> dict[str, Any]:
-        return self._request(f"/api/v1/flows/{_quote(flow_id)}", "DELETE")
+        return self._request(
+            f"/api/v1/flows/{_quote(flow_id)}",
+            "DELETE",
+            gone={"ok": True, "deletedFlowId": flow_id},
+        )
 
     def pause_flow(self, flow_id: str) -> dict[str, Any]:
         """Pause a Capture Flow without deleting it; returns ``{"flow"}``. A paused flow
@@ -1670,7 +1705,11 @@ class PixelhookClient:
 
     def delete_audit(self, audit_id: str) -> dict[str, Any]:
         """``{"ok": True, "deletedAuditId"}``."""
-        return self._request(f"/api/v1/audits/{_quote(audit_id)}", "DELETE")
+        return self._request(
+            f"/api/v1/audits/{_quote(audit_id)}",
+            "DELETE",
+            gone={"ok": True, "deletedAuditId": audit_id},
+        )
 
     def audit(
         self,
@@ -1773,7 +1812,11 @@ class PixelhookClient:
 
     def delete_comparison(self, comparison_id: str) -> dict[str, Any]:
         """``{"ok": True, "deletedComparisonId"}``."""
-        return self._request(f"/api/v1/comparisons/{_quote(comparison_id)}", "DELETE")
+        return self._request(
+            f"/api/v1/comparisons/{_quote(comparison_id)}",
+            "DELETE",
+            gone={"ok": True, "deletedComparisonId": comparison_id},
+        )
 
     # --- Webhook signing ---
 

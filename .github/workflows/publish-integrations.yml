@@ -17,11 +17,9 @@ name: Publish integrations
 # (see integrations/zapier/README.md).
 #
 # One-time setup per package (see PUBLISHING.md):
-#   npm:  the package must exist before it can have a trusted publisher. Publish its
-#         first version with a short-lived granular token saved as the NPM_TOKEN
-#         repository secret, then delete the secret. Then package settings >
-#         Trusted publishing > GitHub Actions, workflow "publish-integrations.yml",
-#         environment "npm".
+#   npm:  the package must exist before it can have a trusted publisher, so publish
+#         its first version by hand. Then package settings > Trusted publishing >
+#         GitHub Actions, workflow "publish-integrations.yml", environment "npm".
 #   PyPI: add a (pending) GitHub trusted publisher for the project name,
 #         workflow "publish-integrations.yml", environment "pypi". No token needed,
 #         also for the first version.
@@ -193,9 +191,6 @@ jobs:
       - run: npm publish "./dist/$TARBALL" --access public --provenance --ignore-scripts
         env:
           TARBALL: ${{ needs.npm-build.outputs.tarball }}
-          # Only for a package's first publish (see the setup notes above). Leave the secret
-          # unset afterwards: trusted publishing needs no token.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   npm-tag:
     name: Tag ${{ needs.select.outputs.package }}-v${{ needs.npm-build.outputs.version }}

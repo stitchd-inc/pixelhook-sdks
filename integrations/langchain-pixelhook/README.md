@@ -129,6 +129,11 @@ PixelhookLoader(
 )
 ```
 
+To redact text with your own pattern, add
+`"redaction": {"custom_regex": r"ORD-\d{6}", "failOnError": True}`. With `failOnError`, a capture fails
+with `REDACTION_FAILED`, free of charge, when the pattern cannot be applied. Without it, the capture
+completes and the pattern did not redact the text.
+
 Device profiles: `desktop`, `desktop_1440p`, `desktop_4k`, `laptop`, `ipad_pro`,
 `iphone_15_pro`, `pixel_8`.
 
@@ -169,7 +174,8 @@ The loader captures the URLs one after the other. Each capture uses credits; see
 
 ### `PixelhookScreenshotTool`
 
-- Input: `url`, `device_profile` (default `desktop`), `full_page` (default `false`).
+- Input: `url`, `device_profile`, `full_page`. When the model does not choose a device or full page,
+  `capture_options` decide, else `desktop` and `false`.
 - Output: JSON with `capture_id`, `title`, `final_url`, `artifact_path`
   (`/api/v1/captures/<id>/artifact`), `device_profile`, `full_page` and, when there is one,
   `diagnostics_summary`. `title` and `final_url` are in `<untrusted_page_content>` delimiters; in

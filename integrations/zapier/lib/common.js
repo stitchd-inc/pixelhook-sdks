@@ -50,16 +50,11 @@ const handleErrors = async (response, z) => {
   const code = error.code || `HTTP_${status}`;
   const message = error.message || `Pixelhook returned HTTP ${status}.`;
 
-  if (status === 401) {
+  // Zapier marks the connection as broken on an AuthenticationError, so other 403s (a plan limit, a
+  // workspace policy, a key without this permission) keep their own code.
+  if (status === 401 || (status === 403 && code.startsWith('API_KEY_'))) {
     throw new z.errors.Error(
       `Pixelhook rejected the API key: ${message} Check the key in the Pixelhook dashboard and reconnect the account.`,
-      'AuthenticationError',
-      status,
-    );
-  }
-  if (status === 403) {
-    throw new z.errors.Error(
-      `Pixelhook refused the request (${code}): ${message} The API key may not have access, or the feature needs a higher plan.`,
       'AuthenticationError',
       status,
     );

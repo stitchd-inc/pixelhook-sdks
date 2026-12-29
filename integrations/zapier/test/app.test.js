@@ -77,17 +77,30 @@ describe('error mapping', () => {
     });
   });
 
-  test('turns 403 into an auth error', async () => {
-    api()
-      .post('/api/v1/comparisons')
-      .reply(403, { error: { code: 'PLAN_REQUIRED', message: 'Needs the Starter plan.' } });
+  // Zapier marks the connection as broken on an auth error, so only a problem of the key itself is one.
+  test.each([
+    ['PLAN_UPGRADE_REQUIRED', 'Needs the Starter plan.'],
+    ['TOOL_NOT_ALLOWED_FOR_KEY', 'This key may not run comparisons.'],
+  ])('keeps the code of a 403 that is not about the key itself (%s)', async (code, message) => {
+    api().post('/api/v1/comparisons').reply(403, { error: { code, message } });
     const err = await appTester(App.creates.compare_viewports.operation.perform, {
       authData,
       inputData: { url: 'https://example.com' },
     }).catch((e) => e);
-    expect(appError(err).code).toBe('AuthenticationError');
-    expect(appError(err).message).toContain('Needs the Starter plan.');
+    expect(appError(err)).toEqual({ message: `${message} (${code})`, code, status: 403 });
   });
+
+  test.each(['API_KEY_REVOKED', 'API_KEY_EXPIRED', 'API_KEY_CREATOR_ACCESS_REVOKED'])(
+    'turns a 403 for a key that no longer works into an auth error (%s)',
+    async (code) => {
+      api()
+        .get('/api/v1/flows')
+        .reply(403, { error: { code, message: 'This API key no longer works.' } });
+      const err = await appTester(App.authentication.test, { authData }).catch((e) => e);
+      expect(appError(err)).toMatchObject({ code: 'AuthenticationError', status: 403 });
+      expect(appError(err).message).toContain('This API key no longer works.');
+    },
+  );
 
   test('turns 429 into a ThrottledError with the Retry-After delay', async () => {
     api()
@@ -595,7 +608,7 @@ describe('triggers', () => {
   test('New Completed Capture lists completed captures in the sample shape', async () => {
     api()
       .get('/api/v1/captures')
-      .query({ status: 'completed', limit: '50' })
+      .query({ status: 'completed', limit: '100' })
       .reply(200, {
         captures: [
           { id: 'cap_b', status: 'completed', artifactMime: 'image/png', expired: false },
@@ -611,6 +624,39 @@ describe('triggers', () => {
       ['cap_9', false],
     ]);
     for (const item of items) expect(Object.keys(item).sort()).toEqual(sampleKeys('completed_capture'));
+  });
+
+  describe('New Completed Capture with more than one page', () => {
+    const minutesAgo = (n) => new Date(Date.now() - n * 60000).toISOString();
+    const page = (cursor, reply) =>
+      api()
+        .get('/api/v1/captures')
+        .query({ status: 'completed', limit: '100', ...(cursor ? { cursor } : {}) })
+        .reply(...reply);
+    const captures = (prefix, age) =>
+      [1, 2].map((n) => ({ id: `${prefix}${n}`, status: 'completed', createdAt: minutesAgo(age + n) }));
+    const ids = async () =>
+      (await appTester(App.triggers.completed_capture.operation.perform, { authData })).map((i) => i.id);
+
+    test('reads on until the captures are older than any poll interval', async () => {
+      page(null, [200, { captures: captures('a', 1), nextCursor: 'a2' }]);
+      page('a2', [200, { captures: captures('b', 90), nextCursor: 'b2' }]);
+      expect(await ids()).toEqual(['a1', 'a2', 'b1', 'b2']);
+    });
+
+    test('reads at most 5 pages', async () => {
+      page(null, [200, { captures: captures('p0', 1), nextCursor: 'c1' }]);
+      for (const n of [1, 2, 3, 4]) {
+        page(`c${n}`, [200, { captures: captures(`p${n}`, 1), nextCursor: `c${n + 1}` }]);
+      }
+      expect(await ids()).toHaveLength(10);
+    });
+
+    test('returns what it has when the capture at the cursor was deleted', async () => {
+      page(null, [200, { captures: captures('a', 1), nextCursor: 'a2' }]);
+      page('a2', [400, { error: { code: 'INVALID_CURSOR', message: 'Start again.' } }]);
+      expect(await ids()).toEqual(['a1', 'a2']);
+    });
   });
 
   test('New Completed Capture does not offer fields that the capture list never fills', () => {

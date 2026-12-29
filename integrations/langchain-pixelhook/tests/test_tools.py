@@ -255,6 +255,21 @@ def test_screenshot_tool_defaults() -> None:
     }
 
 
+def test_screenshot_tool_uses_configured_device_and_full_page() -> None:
+    client = FakeClient()
+    tool = PixelhookScreenshotTool(
+        client=client, capture_options={"device_profile": "iphone_15_pro", "full_page": True}
+    )
+    out = json.loads(tool.invoke({"url": "https://a.test/s"}))
+    assert (out["device_profile"], out["full_page"]) == ("iphone_15_pro", True)
+    # The model's choice wins.
+    tool.invoke({"url": "https://a.test/s", "device_profile": "pixel_8", "full_page": False})
+    assert [(c["device_profile"], c["full_page"]) for c in client.capture_calls] == [
+        ("iphone_15_pro", True),
+        ("pixel_8", False),
+    ]
+
+
 def test_screenshot_tool_rejects_unknown_device_profile() -> None:
     tool = PixelhookScreenshotTool(client=FakeClient())
     with pytest.raises(Exception, match="device_profile"):

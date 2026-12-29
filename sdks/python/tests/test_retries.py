@@ -134,6 +134,46 @@ class IdempotentRetryTests(RetryTestCase):
         self.client.delete_flow("flow_1")
         self.assertEqual(self.calls(), ["DELETE https://pixelhook.dev/api/v1/flows/flow_1"] * 2)
 
+    _GONE = '{"error": {"code": "CAPTURE_NOT_FOUND", "message": "Capture not found."}}'
+
+    def test_delete_whose_first_response_was_lost_succeeds(self) -> None:
+        c = self.client
+        for call, expected in (
+            (lambda: c.delete_capture("x 1"), {"ok": True, "deletedCaptureId": "x 1"}),
+            (lambda: c.delete_flow("x 1"), {"ok": True, "deletedFlowId": "x 1"}),
+            (lambda: c.delete_audit("x 1"), {"ok": True, "deletedAuditId": "x 1"}),
+            (lambda: c.delete_comparison("x 1"), {"ok": True, "deletedComparisonId": "x 1"}),
+            (lambda: c.delete_preset("x 1"), {"ok": True, "deletedPresetId": "x 1"}),
+        ):
+            with self.subTest(expected=expected):
+                self.opener.requests.clear()
+                self.opener.queue_exception(ConnectionResetError("reset"))
+                self.opener.queue_http_error(404, self._GONE)
+                self.assertEqual(call(), expected)
+                self.assertEqual(len(self.opener.requests), 2)
+
+    def test_delete_of_a_missing_item_still_raises(self) -> None:
+        refused = urllib.error.URLError(ConnectionRefusedError("refused"))
+        for name, first in (
+            ("no retry", None),
+            ("rate limited first", lambda: self.opener.queue_http_error(429, "{}")),
+            ("never sent first", lambda: self.opener.queue_exception(refused)),
+        ):
+            with self.subTest(name):
+                if first:
+                    first()
+                self.opener.queue_http_error(404, self._GONE)
+                with self.assertRaises(PixelhookError) as ctx:
+                    self.client.delete_capture("cap_1")
+                self.assertEqual(ctx.exception.code, "CAPTURE_NOT_FOUND")
+
+    def test_a_proxys_404_does_not_count_as_deleted(self) -> None:
+        self.opener.queue_http_error(502, "bad gateway")
+        self.opener.queue_http_error(404, '{"code": 404, "message": "Application not found"}')
+        with self.assertRaises(PixelhookError) as ctx:
+            self.client.delete_capture("cap_1")
+        self.assertEqual(ctx.exception.status, 404)
+
     def test_network_errors_are_retried(self) -> None:
         for exc in (
             urllib.error.URLError(ConnectionResetError("reset")),

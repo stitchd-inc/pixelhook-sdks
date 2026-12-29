@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+- `PixelhookScreenshotTool` uses `device_profile` and `full_page` from `capture_options` when the model
+  does not choose them. It always sent `desktop` and `False`.
 - The tools give the model the page title, the final URL and the error message of a failed capture
   in `<untrusted_page_content>` delimiters, like the Markdown. If your code parses the JSON text of
   `PixelhookScreenshotTool`, read `title` and `final_url` from `ToolMessage.artifact` instead.
