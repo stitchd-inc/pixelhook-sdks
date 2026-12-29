@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.5.0
+
+New:
+
+- `redaction` takes `fail_on_error`: with `True`, a capture fails with `REDACTION_FAILED`, free of
+  charge, when `custom_regex` cannot be applied. The default (`False`) completes it with a warning.
+
+Fixed:
+
+- `delete_capture()`, `delete_flow()`, `delete_audit()`, `delete_comparison()` and `delete_preset()` no
+  longer raise a 404 when the first attempt deleted the item but its response was lost.
+
 ## 3.4.1 (2026-12-29)
 
 - `list_captures()` and `iter_captures()` raise `ValueError` for an empty `status` list, before any

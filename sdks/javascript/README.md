@@ -296,9 +296,15 @@ await client.capture({
     tokens: true,
     customRegex: "ORD-\\d{6}",
     maskSelectors: [".account-number"],
+    failOnError: true,
   },
 });
 ```
+
+`customRegex` cannot always be applied: the pattern can be invalid or too slow, or the page can have
+too much text. By default, the capture then completes with a warning in its `diagnostics`, and the
+pattern did not redact the text. With `failOnError: true`, the capture fails with
+`REDACTION_FAILED`, and you are not charged for it.
 
 ## HTML-to-PDF with Print Controls
 

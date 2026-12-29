@@ -150,7 +150,7 @@ describe("request building", () => {
       fullPage: true,
       cookies: [{ name: "a", value: "b", sameSite: "Lax" as const }],
       headers: { "X-Test": "1" },
-      redaction: { emails: true, maskSelectors: [".secret"] },
+      redaction: { emails: true, maskSelectors: [".secret"], failOnError: true },
     };
     await client.submitCapture({ ...options, formats: [...options.formats] });
     const { url, init } = lastCall(fetchMock);

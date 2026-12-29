@@ -127,6 +127,13 @@ export interface RedactionOptions {
   customRegex?: string;
   /** CSS selectors whose elements are blacked out before rendering. */
   maskSelectors?: string[];
+  /**
+   * What happens when `customRegex` cannot be applied (invalid pattern, time limit, too much text).
+   * `false` (default): the capture completes with a warning in its `diagnostics`, and the text was
+   * not redacted by the pattern. `true`: the capture fails with `REDACTION_FAILED` and is not
+   * charged.
+   */
+  failOnError?: boolean;
 }
 
 /** Redaction options supported by Signed Render URLs (encoded into the signed URL). */
@@ -1444,7 +1451,8 @@ export interface PixelhookClientConfig {
   timeoutMs?: number;
   /**
    * How many times a failed request is retried (default 2; `0` disables retries). GET and DELETE
-   * are retried on network errors, timeouts and HTTP 408, 429, 500, 502, 503 and 504. Job
+   * are retried on network errors, timeouts and HTTP 408, 429, 500, 502, 503 and 504. When a
+   * repeated DELETE finds nothing to delete, the first attempt did it, so the call succeeds. Job
    * submissions (captures, batches, audits, comparisons, flow runs) send an `Idempotency-Key`, so
    * they are retried like GET (and on 409 `IDEMPOTENCY_KEY_IN_USE`) without creating a second job.
    * Other POST, PATCH and PUT requests are retried only when the server certainly did not process
@@ -1462,7 +1470,7 @@ export interface PixelhookClientConfig {
 }
 
 /** The SDK version, sent as `User-Agent` / `X-Pixelhook-Client: pixelhook-js/<version>`. */
-export const SDK_VERSION = "3.4.1";
+export const SDK_VERSION = "3.5.0";
 
 const CLIENT_ID = `pixelhook-js/${SDK_VERSION}`;
 const DEFAULT_BASE_URL = "https://pixelhook.dev";
@@ -2011,6 +2019,7 @@ export class PixelhookClient {
    * One HTTP exchange with the configured timeout (per attempt) and retry policy. `read` consumes
    * the body of every response, including responses that are retried. A timeout surfaces as
    * `PixelhookError` code `TIMEOUT`; other network failures as {@link PixelhookConnectionError}.
+   * `repeated` is true when the server may have processed an earlier attempt.
    */
   private async send<R>(
     url: string,
@@ -2020,7 +2029,7 @@ export class PixelhookClient {
       hasIdempotencyKey = false,
       deadline,
     }: { hasIdempotencyKey?: boolean; deadline?: WaitDeadline } = {},
-  ): Promise<{ res: Response; data: R }> {
+  ): Promise<{ res: Response; data: R; repeated: boolean }> {
     const method = (init.method ?? "GET").toUpperCase();
     // A POST with an Idempotency-Key is deduplicated by the server, so it is as safe to repeat as
     // a GET: the retry gets the first attempt's response instead of a second job.
@@ -2029,6 +2038,7 @@ export class PixelhookClient {
       if (deadline && Date.now() + ms > deadline.at) throw deadline.error();
       await sleep(ms);
     };
+    let repeated = false;
     for (let attempt = 0; ; attempt += 1) {
       const attempts = attempt + 1;
       const canRetry = attempt < this.maxRetries;
@@ -2053,7 +2063,9 @@ export class PixelhookClient {
         if (deadline && Date.now() >= deadline.at) throw deadline.error();
         const isTimeout = timedOut(err);
         // A POST is retried only when it certainly never left this machine.
-        if (canRetry && (idempotent || (!isTimeout && isPreSendFailure(err)))) {
+        const unsent = !isTimeout && isPreSendFailure(err);
+        if (canRetry && (idempotent || unsent)) {
+          repeated ||= !unsent;
           await pause(backoffMs(attempt));
           continue;
         }
@@ -2070,6 +2082,7 @@ export class PixelhookClient {
       } catch (err) {
         if (deadline && Date.now() >= deadline.at) throw deadline.error();
         if (canRetry && idempotent) {
+          repeated = true;
           await pause(backoffMs(attempt));
           continue;
         }
@@ -2090,11 +2103,13 @@ export class PixelhookClient {
             (hasIdempotencyKey && res.status === 409 && retryAfter !== null)
           : res.status === 429 || (res.status === 503 && retryAfter !== null);
         if (retryable) {
+          // A 429 was refused before it did anything.
+          repeated ||= res.status !== 429;
           await pause(retryAfter ?? backoffMs(attempt));
           continue;
         }
       }
-      return { res, data };
+      return { res, data, repeated };
     }
   }
 
@@ -2102,12 +2117,25 @@ export class PixelhookClient {
     path: string,
     method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE" = "GET",
     body?: unknown,
-    { idempotencyKey, deadline }: { idempotencyKey?: string; deadline?: WaitDeadline } = {},
+    {
+      idempotencyKey,
+      deadline,
+      gone,
+    }: {
+      idempotencyKey?: string;
+      deadline?: WaitDeadline;
+      /** The result when an earlier attempt of this call already deleted the item. */
+      gone?: T;
+    } = {},
   ): Promise<T> {
     assertPathSegments(path);
     // Read as text first so non-JSON bodies (e.g. a proxy's HTML 502 page or an
     // empty 204) surface as a PixelhookError instead of a raw SyntaxError.
-    const { res, data: text } = await this.send(
+    const {
+      res,
+      data: text,
+      repeated,
+    } = await this.send(
       `${this.baseUrl}${path}`,
       {
         method,
@@ -2134,6 +2162,8 @@ export class PixelhookClient {
 
     if (!res.ok) {
       const error = data && typeof data === "object" ? data.error : undefined;
+      // Only the API's own 404: a proxy also answers 404 while the API restarts.
+      if (gone && repeated && res.status === 404 && error?.code?.endsWith("NOT_FOUND")) return gone;
       throw new PixelhookError(
         (typeof error === "object" && error?.message) || `Pixelhook API error (${res.status})`,
         res.status,
@@ -2306,7 +2336,9 @@ export class PixelhookClient {
 
   /** Delete a capture and its stored artifacts. */
   deleteCapture(captureId: string): Promise<DeleteCaptureResponse> {
-    return this.request(`/api/v1/captures/${encodeURIComponent(captureId)}`, "DELETE");
+    return this.request(`/api/v1/captures/${encodeURIComponent(captureId)}`, "DELETE", undefined, {
+      gone: { ok: true, deletedCaptureId: captureId },
+    });
   }
 
   /** GET a binary body; errors keep the API's error code and message when the body is JSON. */
@@ -2411,7 +2443,9 @@ export class PixelhookClient {
   }
 
   deleteFlow(flowId: string): Promise<DeleteFlowResponse> {
-    return this.request(`/api/v1/flows/${encodeURIComponent(flowId)}`, "DELETE");
+    return this.request(`/api/v1/flows/${encodeURIComponent(flowId)}`, "DELETE", undefined, {
+      gone: { ok: true, deletedFlowId: flowId },
+    });
   }
 
   /** Start a flow run. Resolves with the 202 body (`id` is the run id). */
@@ -2566,7 +2600,9 @@ export class PixelhookClient {
   }
 
   deleteAudit(auditId: string): Promise<DeleteAuditResponse> {
-    return this.request(`/api/v1/audits/${encodeURIComponent(auditId)}`, "DELETE");
+    return this.request(`/api/v1/audits/${encodeURIComponent(auditId)}`, "DELETE", undefined, {
+      gone: { ok: true, deletedAuditId: auditId },
+    });
   }
 
   /**
@@ -2621,7 +2657,14 @@ export class PixelhookClient {
   }
 
   deleteComparison(comparisonId: string): Promise<DeleteComparisonResponse> {
-    return this.request(`/api/v1/comparisons/${encodeURIComponent(comparisonId)}`, "DELETE");
+    return this.request(
+      `/api/v1/comparisons/${encodeURIComponent(comparisonId)}`,
+      "DELETE",
+      undefined,
+      {
+        gone: { ok: true, deletedComparisonId: comparisonId },
+      },
+    );
   }
 
   // --- Capture presets ---
@@ -2650,7 +2693,9 @@ export class PixelhookClient {
   }
 
   deletePreset(presetId: string): Promise<DeletePresetResponse> {
-    return this.request(`/api/v1/presets/${encodeURIComponent(presetId)}`, "DELETE");
+    return this.request(`/api/v1/presets/${encodeURIComponent(presetId)}`, "DELETE", undefined, {
+      gone: { ok: true, deletedPresetId: presetId },
+    });
   }
 
   // --- Webhook signing ---

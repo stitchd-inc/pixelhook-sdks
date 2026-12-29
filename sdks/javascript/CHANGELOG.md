@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.5.0
+
+New:
+
+- `redaction.failOnError`: with `true`, a capture fails with `REDACTION_FAILED`, free of charge, when
+  `customRegex` cannot be applied. The default (`false`) completes it with a warning.
+
+Fixed:
+
+- `deleteCapture()`, `deleteFlow()`, `deleteAudit()`, `deleteComparison()` and `deletePreset()` no longer
+  reject with a 404 when the first attempt deleted the item but its response was lost.
+
 ## 3.4.1 (2026-12-29)
 
 New:

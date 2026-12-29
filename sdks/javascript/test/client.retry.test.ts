@@ -198,6 +198,44 @@ describe("GET / DELETE retry rules", () => {
     expect(methods()).toEqual(["DELETE /api/v1/flows/flow_1", "DELETE /api/v1/flows/flow_1"]);
   });
 
+  const gone = () =>
+    jsonResponse({ error: { code: "CAPTURE_NOT_FOUND", message: "Capture not found." } }, 404);
+
+  it.each<[string, (c: PixelhookClient) => Promise<unknown>]>([
+    ["deletedCaptureId", (c) => c.deleteCapture("x 1")],
+    ["deletedFlowId", (c) => c.deleteFlow("x 1")],
+    ["deletedAuditId", (c) => c.deleteAudit("x 1")],
+    ["deletedComparisonId", (c) => c.deleteComparison("x 1")],
+    ["deletedPresetId", (c) => c.deletePreset("x 1")],
+  ])("a DELETE whose first response was lost succeeds (%s)", async (key, call) => {
+    fetchMock.mockRejectedValueOnce(fetchFailed("ECONNRESET")).mockResolvedValueOnce(gone());
+    await expect(settle(call(client()))).resolves.toEqual({ ok: true, [key]: "x 1" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<[string, () => void]>([
+    ["at the first attempt", () => {}],
+    ["after a 429", () => fetchMock.mockResolvedValueOnce(jsonResponse({}, 429))],
+    [
+      "after a refused connection",
+      () => fetchMock.mockRejectedValueOnce(fetchFailed("ECONNREFUSED")),
+    ],
+  ])("a DELETE of a missing item still rejects %s", async (_name, first) => {
+    first();
+    fetchMock.mockResolvedValueOnce(gone());
+    await expect(settle(client().deleteCapture("cap_1"))).resolves.toMatchObject({
+      status: 404,
+      code: "CAPTURE_NOT_FOUND",
+    });
+  });
+
+  it("does not take a proxy's 404 for a deleted item", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({}, 502))
+      .mockResolvedValueOnce(jsonResponse({ code: 404, message: "Application not found" }, 404));
+    await expect(settle(client().deleteCapture("cap_1"))).resolves.toMatchObject({ status: 404 });
+  });
+
   it.each(["ECONNRESET", "ECONNREFUSED", "UND_ERR_SOCKET"])(
     "retries a GET on a network error (%s)",
     async (code) => {

@@ -172,7 +172,13 @@ export async function readmeExamples(apiKey: string, rawBody: string, headers: H
 
   await client.capture({
     url: "https://example.com",
-    redaction: { emails: true, ssn: true, tokens: true, customRegex: "ORD-\\d+" },
+    redaction: {
+      emails: true,
+      ssn: true,
+      tokens: true,
+      customRegex: "ORD-\\d+",
+      failOnError: true,
+    },
   });
 
   const okExplicit: boolean = await verifyWebhookSignature(
