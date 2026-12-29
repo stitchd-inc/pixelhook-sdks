@@ -385,16 +385,17 @@ describe('status checks that fail after the job was accepted', () => {
 describe('idempotency keys', () => {
   const keyFor = (value) => idempotencyKey({ inputData: { idempotencyKey: value } }, 'capture');
 
-  test('are unchanged for ASCII values', () => {
+  test('are unchanged for ASCII values without spaces', () => {
     expect(keyFor('row-42')).toBe('capture-row-42');
-    expect(keyFor(' order 42~! ')).toBe('capture-order42~!');
+    expect(keyFor(' order42~! ')).toBe('capture-order42~!');
     expect(keyFor('a'.repeat(247))).toBe(`capture-${'a'.repeat(247)}`);
     expect(keyFor('  ')).toBeUndefined();
   });
 
   test('differ for values that differ only in other characters or after 255 characters', () => {
     const long = 'a'.repeat(260);
-    const values = ['東京', '日本', 'Zoé', 'Zo', `${long}1`, `${long}2`];
+    const spaced = ['12 3', '1 23', '123', '1\t23', '1\n23', '1  23'];
+    const values = ['東京', '日本', 'Zoé', 'Zo', `${long}1`, `${long}2`, ...spaced];
     const keys = values.map(keyFor);
     expect(new Set(keys).size).toBe(values.length);
     expect(values.map(keyFor)).toEqual(keys);

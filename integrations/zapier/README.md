@@ -54,8 +54,9 @@ the first job back instead of starting (and charging for) a second one. Pixelhoo
 24 hours. The app prefixes the key with the job type (`capture-`, `flow_run-`, ...), so one row ID can
 be used by several actions.
 
-The app removes spaces from the value. A value with non-ASCII characters, or one that makes the key
-longer than 255 characters, is sent as a SHA-256 hash, so two different values never share a key.
+The app removes spaces around the value. A value with spaces inside it or non-ASCII characters, or one
+that makes the key longer than 255 characters, is sent as a SHA-256 hash, so two different values never
+share a key.
 
 With the field empty, every step starts a new job. The app does not make up a key from the inputs:
 that would hand an old result to a Zap that captures the same page, or runs the same flow, twice in
