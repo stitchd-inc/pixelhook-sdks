@@ -83,7 +83,7 @@ Zapier uses to find new items.
 
 | Trigger                   | What it does                                                                                            |
 | ------------------------- | ------------------------------------------------------------------------------------------------------- |
-| **New Completed Capture** | Starts when a capture in the project completes (`GET /api/v1/captures?status=completed&limit=50`).       |
+| **New Completed Capture** | Starts when a capture in the project completes (`GET /api/v1/captures?status=completed`). Each poll reads the captures of the last hour, at most 500. |
 | **New Flow Run**          | Starts when a run of the chosen flow finishes (completed, failed or blocked). Runs in progress are skipped, so each run triggers once, with its result. |
 | **New Flow Alert**        | Starts when an alert rule of the chosen flow fires or recovers. Optional filter: Triggered or Recovered. |
 | List Flows (hidden)       | Fills the flow dropdowns.                                                                               |
@@ -98,8 +98,10 @@ Capture** with the capture ID to get them. `hasArtifact` tells if the capture ha
 The app reads Pixelhook's error body (`{ "error": { "code", "message" } }`) and shows the message
 and code in Zapier:
 
-- 401 and 403: an authentication error that tells the user to check the key. A 403 can also mean
-  the feature needs a higher plan; the message from Pixelhook says which.
+- 401, and 403 for a revoked or expired key: an authentication error that tells the user to check the
+  key. Zapier then shows the connection as broken.
+- Other 403s (a plan limit, a workspace policy, a key without this permission): `<message> (<code>)`. The
+  connection stays connected.
 - 429 (`QUEUE_FULL`, `RATE_LIMITED`, `PROXY_RATE_LIMITED`) before a job was accepted: a Zapier `ThrottledError` with the
   `Retry-After` delay, so Zapier tries again later.
 - 409 `FLOW_PAUSED`: "This Capture Flow is paused, so it cannot run. Resume it in the Pixelhook
