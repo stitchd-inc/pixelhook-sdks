@@ -131,11 +131,12 @@ class PixelhookExtractMarkdownTool(_PixelhookToolBase):
 
 class ScreenshotInput(BaseModel):
     url: str = Field(description="Absolute http(s) URL of the web page to screenshot.")
-    device_profile: DeviceProfile = Field(
-        default="desktop", description="Device to emulate (viewport, pixel ratio, user agent)."
+    # None: the tool's capture_options decide, else desktop and the viewport only.
+    device_profile: Optional[DeviceProfile] = Field(
+        default=None, description="Device to emulate (viewport, pixel ratio, user agent)."
     )
-    full_page: bool = Field(
-        default=False, description="Capture the whole scrollable page, not just the viewport."
+    full_page: Optional[bool] = Field(
+        default=None, description="Capture the whole scrollable page, not just the viewport."
     )
 
 
@@ -170,10 +171,15 @@ class PixelhookScreenshotTool(_PixelhookToolBase):
     def _run(
         self,
         url: str,
-        device_profile: str = "desktop",
-        full_page: bool = False,
+        device_profile: Optional[str] = None,
+        full_page: Optional[bool] = None,
         run_manager: Optional[CallbackManagerForToolRun] = None,
     ) -> tuple[str, dict[str, Any]]:
+        configured = self.capture_options or {}
+        if device_profile is None:
+            device_profile = configured.get("device_profile") or "desktop"
+        if full_page is None:
+            full_page = bool(configured.get("full_page"))
         record = self._capture(
             url=url,
             formats=[self.image_format],

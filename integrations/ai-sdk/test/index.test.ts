@@ -402,6 +402,30 @@ describe("captureScreenshot", () => {
     expect(out.mediaType).toBe("image/webp");
   });
 
+  it("uses the configured device and full page unless the model chooses", async () => {
+    const { client, capture } = fakeClient();
+    const { captureScreenshot } = pixelhookTools({
+      client,
+      captureOptions: { deviceProfile: "iphone_15_pro", fullPage: true },
+    });
+    const out = await run(captureScreenshot, { url: "https://a.test/s" });
+    expect(capture).toHaveBeenLastCalledWith({
+      url: "https://a.test/s",
+      formats: ["png"],
+      deviceProfile: "iphone_15_pro",
+      fullPage: true,
+    });
+    expect(out).toMatchObject({ deviceProfile: "iphone_15_pro", fullPage: true });
+    await run(captureScreenshot, {
+      url: "https://a.test/s",
+      deviceProfile: "pixel_8",
+      fullPage: false,
+    });
+    expect(capture).toHaveBeenLastCalledWith(
+      expect.objectContaining({ deviceProfile: "pixel_8", fullPage: false }),
+    );
+  });
+
   it("only accepts known device profiles", () => {
     const schema = pixelhookTools({ client: fakeClient().client }).captureScreenshot
       .inputSchema as unknown as { safeParse: (v: unknown) => { success: boolean } };

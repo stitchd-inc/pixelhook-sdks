@@ -241,6 +241,9 @@ export function pixelhookTools(options: PixelhookToolsOptions = {}): PixelhookTo
   if (reserved.length > 0) {
     throw new Error(`captureOptions may not set ${reserved.join(", ")}`);
   }
+  // What captureScreenshot uses when the model does not choose.
+  const defaultProfile = (baseCaptureOptions.deviceProfile ?? "desktop") as DeviceProfile;
+  const defaultFullPage = baseCaptureOptions.fullPage ?? false;
 
   async function capture(options: CaptureOptions): Promise<CaptureRecord> {
     try {
@@ -305,15 +308,19 @@ export function pixelhookTools(options: PixelhookToolsOptions = {}): PixelhookTo
       deviceProfile: z
         .enum(DEVICE_PROFILES)
         .optional()
-        .describe("Device to emulate (viewport, pixel ratio, user agent). Default: desktop."),
+        .describe(
+          `Device to emulate (viewport, pixel ratio, user agent). Default: ${defaultProfile}.`,
+        ),
       fullPage: z
         .boolean()
         .optional()
-        .describe("Capture the whole scrollable page, not just the viewport. Default: false."),
+        .describe(
+          `Capture the whole scrollable page, not just the viewport. Default: ${defaultFullPage}.`,
+        ),
     }),
     execute: async ({ url, deviceProfile, fullPage }): Promise<ScreenshotOutput> => {
-      const profile = deviceProfile ?? "desktop";
-      const full = fullPage ?? false;
+      const profile = deviceProfile ?? defaultProfile;
+      const full = fullPage ?? defaultFullPage;
       const record = await capture({
         url,
         formats: [screenshotFormat],

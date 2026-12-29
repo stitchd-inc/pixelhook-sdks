@@ -131,6 +131,11 @@ PixelhookWebReader(
 )
 ```
 
+To redact text with your own pattern, add
+`"redaction": {"custom_regex": r"ORD-\d{6}", "failOnError": True}`. With `failOnError`, a capture fails
+with `REDACTION_FAILED`, free of charge, when the pattern cannot be applied. Without it, the capture
+completes and the pattern did not redact the text.
+
 Device profiles: `desktop`, `desktop_1440p`, `desktop_4k`, `laptop`, `ipad_pro`,
 `iphone_15_pro`, `pixel_8`.
 
