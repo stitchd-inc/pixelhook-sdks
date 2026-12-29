@@ -137,7 +137,11 @@ export async function readmeExamples(apiKey: string, rawBody: string, headers: H
     alertRules: [{ type: "downtime" }, { type: "visual_change", thresholdPct: 2 }],
     alertEmails: ["oncall@example.com"],
     alertRouteIds: routes.map((route) => route.id),
-    captureOptions: { waitForSelector: "#cart", hideSelectors: [".chat-widget"] },
+    captureOptions: {
+      goal: "Buy one item as a guest",
+      waitForSelector: "#cart",
+      hideSelectors: [".chat-widget"],
+    },
   });
   await client.updateFlow(String(alertedFlow.id), { enabled: false });
   await client.createFlow({

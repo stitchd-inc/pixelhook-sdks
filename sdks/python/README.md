@@ -413,7 +413,8 @@ link the run, and change alerts (`visual_change`, `content_change`, `selector_te
 before, after and difference screenshots. Flow runs upload to the project's storage destination
 (Project Settings), if it has one.
 
-`captureOptions` sets more capture options for every page (waits, failure conditions, request
+`captureOptions` > `goal` says in plain language what the whole flow is for; self-healing reads it.
+`captureOptions` also sets more capture options for every page (waits, failure conditions, request
 blocking, page cleanup, full-page controls, watermark, `locale`, `timezone`, `geolocation`,
 `stealth`, the managed proxy with `proxyMode` and `proxyCountry` (Pro plan and up; not on `audit` or
 `comparison` flows), `videoDurationMs`, `scrollVideo`). `daily` and `weekly` schedules can run at a

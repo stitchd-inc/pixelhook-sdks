@@ -7,8 +7,11 @@
   `PixelhookScreenshotTool`, read `title` and `final_url` from `ToolMessage.artifact` instead.
 - `PixelhookExtractMarkdownTool` starts with the URL that you asked for. If the page redirected,
   the final URL comes after the Markdown.
-- Opening delimiters inside a page are made harmless too, and closing delimiters in other letter
-  cases or with spaces.
+- Opening delimiters inside a page are made harmless too, and delimiters written to look like the
+  real ones: in any letter case, with spaces, line breaks or invisible characters inside the tag, or
+  with lookalike angle brackets.
+- Needs `pixelhook` 3.4.0 or later (was 3.2.1): wait limits include the retries of a poll, and an
+  invalid API key is not shown in an error message.
 
 ## 0.2.2
 

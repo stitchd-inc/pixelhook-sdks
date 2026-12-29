@@ -138,10 +138,10 @@ const isTerminal = (status) => TERMINAL.has(status);
 const idempotencyKey = (bundle, kind) => {
   const own = String(bundle.inputData.idempotencyKey || '').trim();
   if (!own) return undefined;
-  const key = `${kind}-${own}`.replace(/[^\x21-\x7e]/g, '');
-  // The API takes 1-255 printable ASCII characters. Two values that differ only in what would be
-  // removed or cut off must not share a key (and so a job): send a hash of the value instead.
-  if (/[^\x00-\x7f]/.test(own) || key.length > 255) {
+  const key = `${kind}-${own}`;
+  // The API takes 1-255 printable ASCII characters without spaces. Removing or cutting off the rest
+  // could give two values the same key (and so the same job): send a hash of the value instead.
+  if (/[^\x21-\x7e]/.test(own) || key.length > 255) {
     return `${kind}-${createHash('sha256').update(own).digest('hex')}`;
   }
   return key;
@@ -152,7 +152,7 @@ const idempotencyField = {
   label: 'Idempotency Key',
   required: false,
   helpText:
-    'Optional. Pixelhook returns the first job for a repeated key (for 24 hours) instead of starting a new one. Map a unique value from your trigger, such as a row ID, to make sure each item is processed only once. Spaces are ignored.',
+    'Optional. Pixelhook returns the first job for a repeated key (for 24 hours) instead of starting a new one. Map a unique value from your trigger, such as a row ID, to make sure each item is processed only once. Any text works.',
 };
 
 /** A capture record as flat Zapier output. */

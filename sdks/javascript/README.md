@@ -449,7 +449,8 @@ run, and change alerts (`visual_change`, `content_change`, `selector_text`) atta
 and difference screenshots. Flow runs upload to the project's storage destination (Project
 Settings), if it has one.
 
-`captureOptions` sets more capture options for every page (waits, failure conditions, request
+`captureOptions` > `goal` says in plain language what the whole flow is for; self-healing reads it.
+`captureOptions` also sets more capture options for every page (waits, failure conditions, request
 blocking, page cleanup, full-page controls, watermark, `locale`, `timezone`, `geolocation`,
 `stealth`, the managed proxy with `proxyMode` and `proxyCountry` (Pro plan and up; not on `audit` or
 `comparison` flows), `videoDurationMs`, `scrollVideo`). `daily` and `weekly` schedules can run at a
@@ -473,7 +474,11 @@ const { flow } = await client.createFlow({
   alertRules: [{ type: "downtime" }, { type: "visual_change", thresholdPct: 2 }],
   alertEmails: ["oncall@example.com"],
   alertRouteIds: routes.map((route) => route.id),
-  captureOptions: { waitForSelector: "#cart", hideSelectors: [".chat-widget"] },
+  captureOptions: {
+    goal: "Buy one item as a guest",
+    waitForSelector: "#cart",
+    hideSelectors: [".chat-widget"],
+  },
 });
 
 // Pause the schedule.

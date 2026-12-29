@@ -3,7 +3,10 @@
 ## 0.2.3
 
 - README: the agent example makes `<untrusted_page_content>` delimiters inside a page harmless, so
-  that a page cannot end the block early.
+  that a page cannot end the block early. This includes delimiters written to look like the real ones:
+  with spaces or invisible characters inside the tag, or with lookalike angle brackets.
+- Needs `pixelhook` 3.4.0 or later (was 3.2.1): wait limits include the retries of a poll, and an
+  invalid API key is not shown in an error message.
 
 ## 0.2.2
 

@@ -18,7 +18,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 from typing import Any, Callable, NamedTuple
 
-__version__ = "3.4.0"
+__version__ = "3.4.1"
 _CLIENT_ID = f"pixelhook-python/{__version__}"
 _DEFAULT_BASE_URL = "https://pixelhook.dev"
 
@@ -1260,12 +1260,19 @@ class PixelhookClient:
         ``limit`` is 1-200. Pass ``nextCursor`` back as ``cursor`` for the next page (it is
         ``None`` on the last page), or use :meth:`iter_captures`. ``status`` keeps only captures
         that are ``"completed"``, ``"failed"`` or ``"blocked"`` (one of these or a list); queued
-        and running captures are not listed."""
+        and running captures are not listed. An empty list raises ``ValueError``: it would list
+        every capture."""
         params: dict[str, Any] = {"limit": limit}
         if project_id:
             params["projectId"] = project_id
+        if status is not None and not isinstance(status, str):
+            status = ",".join(status)
+            if not status:
+                raise ValueError(
+                    "status must not be an empty list: leave it out to list every capture"
+                )
         if status:
-            params["status"] = status if isinstance(status, str) else ",".join(status)
+            params["status"] = status
         if cursor:
             params["cursor"] = cursor
         return self._request(f"/api/v1/captures?{urllib.parse.urlencode(params)}", "GET")
@@ -1482,7 +1489,9 @@ class PixelhookClient:
         ``payload["captureOptions"]`` sets more capture options for every page, with their
         camelCase API names (``waitForSelector``, ``failOn4xx``, ``hideSelectors``, ``watermark``,
         ``locale``, ``timezone``, ``geolocation``, ``stealth``, ``proxyMode``, ``proxyCountry``,
-        ``videoDurationMs``, ``scrollVideo``, ...); ``None`` clears one. The managed proxy
+        ``videoDurationMs``, ``scrollVideo``, ...); ``None`` clears one.
+        ``goal`` (at most 500 characters) says in plain language what the whole flow is for:
+        self-healing reads it when a step's selector stops matching. The managed proxy
         (``proxyMode: "always"``) needs the Pro plan and is not available for ``audit`` and
         ``comparison`` flows; ``locale``, ``timezone`` and ``geolocation`` replace the proxy
         country's defaults. An interactive flow
