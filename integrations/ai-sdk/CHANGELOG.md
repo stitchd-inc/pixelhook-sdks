@@ -6,8 +6,11 @@
   `<untrusted_page_content>` delimiters, like the Markdown. The tool output that your code reads
   has the same shape and values as before. The message of the `PixelhookError` that a tool throws
   now has the delimiters.
-- `wrapUntrusted()` also makes opening delimiters harmless, and closing delimiters in other letter
-  cases or with spaces.
+- `wrapUntrusted()` also makes opening delimiters harmless, and delimiters written to look like the
+  real ones: in any letter case, with spaces, line breaks or invisible characters inside the tag, or
+  with lookalike angle brackets.
+- Needs `@pixelhook/sdk` 3.4.0 or later (was 3.2.1): wait limits include the retries of a poll, and an
+  invalid API key is not shown in an error message.
 
 ## 0.2.2
 

@@ -22,7 +22,22 @@ CONTENT_FORMATS = ("markdown", "text")
 RESERVED_CAPTURE_OPTIONS = frozenset({"url", "html", "formats"})
 
 UNTRUSTED_TAG = "untrusted_page_content"
-_UNTRUSTED_DELIMITER = re.compile(f"<(?=/?{UNTRUSTED_TAG})", re.IGNORECASE)
+# Invisible characters (Unicode category Cf), which Python's `re` has no class for.
+_FORMAT_CHARS = (
+    "\u00ad\u0600-\u0605\u061c\u06dd\u070f\u0890\u0891\u08e2\u180e\u200b-\u200f"
+    "\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000110bd\U000110cd"
+    "\U00013430-\U0001343f\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0001"
+    "\U000e0020-\U000e007f"
+)
+# An opening or closing delimiter as a page could spell it for a model to misread: any case, with
+# spaces, line breaks or invisible characters inside the tag, and lookalike angle brackets (the
+# same rule as Pixelhook's MCP server).
+_DELIMITER_LOOKALIKE = re.compile(
+    rf"[<\uff1c\ufe64](?=[\s/{_FORMAT_CHARS}]*"
+    + rf"[\s{_FORMAT_CHARS}]*".join(UNTRUSTED_TAG)
+    + ")",
+    re.IGNORECASE,
+)
 
 
 def resolve_client(
@@ -132,8 +147,7 @@ def truncate(text: str, max_chars: Optional[int]) -> tuple[str, bool]:
 
 
 def wrap_untrusted(text: str) -> str:
-    """Wrap page content in delimiters so a model can tell it apart from instructions. Opening
-    and closing delimiters inside the page are defused, in any letter case and with any spaces or
-    attributes (the same rule as Pixelhook's MCP server), so the page cannot end the block early."""
-    safe = _UNTRUSTED_DELIMITER.sub("&lt;", text)
+    """Wrap page content in delimiters so a model can tell it apart from instructions. Any
+    delimiter inside the page, or a lookalike, is defused: the page cannot end the block early."""
+    safe = _DELIMITER_LOOKALIKE.sub("&lt;", text)
     return f"<{UNTRUSTED_TAG}>\n{safe}\n</{UNTRUSTED_TAG}>"

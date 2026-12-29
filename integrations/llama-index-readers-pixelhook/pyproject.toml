@@ -22,7 +22,7 @@ classifiers = [
 ]
 dependencies = [
   "llama-index-core>=0.12,<0.15",
-  "pixelhook>=3.2.1",
+  "pixelhook>=3.4.0",
 ]
 
 [project.optional-dependencies]

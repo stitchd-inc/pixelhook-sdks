@@ -26,7 +26,7 @@ classifiers = [
 ]
 dependencies = [
   "langchain-core>=0.3,<2",
-  "pixelhook>=3.2.1",
+  "pixelhook>=3.4.0",
 ]
 
 [project.optional-dependencies]
