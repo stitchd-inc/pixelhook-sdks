@@ -656,6 +656,15 @@ describe("query-string encoding", () => {
     expect(lastCall(fetchMock).url).toMatch(/\?limit=100&status=failed%2Cblocked$/);
   });
 
+  it.each([[[]], [[""]]])("refuses the empty status list %j without a request", async (list) => {
+    const status = list as "failed"[];
+    await expect(client.listCaptures({ status })).rejects.toThrow(
+      /status must not be an empty list/,
+    );
+    await expect(client.iterateCaptures({ status }).next()).rejects.toThrow(TypeError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("cancels a capture and a flow run", async () => {
     await client.cancelCapture("cap 1");
     expect(lastCall(fetchMock).url).toBe("https://pixelhook.dev/api/v1/captures/cap%201/cancel");

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.4.1 (2026-12-29)
+
+- `list_captures()` and `iter_captures()` raise `ValueError` for an empty `status` list, before any
+  request. An empty list was sent as no filter, so a loop that deletes what it gets could delete every
+  capture.
+- `create_flow()` documents `captureOptions` > `goal`: what the whole flow is for. Self-healing reads it.
+
 ## 3.4.0 (2026-12-28)
 
 New:

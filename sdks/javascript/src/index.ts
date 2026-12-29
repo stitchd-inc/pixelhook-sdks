@@ -547,6 +547,11 @@ export type FlowCaptureOptionKey =
 export type FlowCaptureOptions = {
   [K in FlowCaptureOptionKey]?: CaptureRenderOptions[K] | null;
 } & {
+  /**
+   * What the whole flow is for, in plain language (at most 500 characters). Self-healing reads it when
+   * a step's selector stops matching.
+   */
+  goal?: string | null;
   zeroRetention?: boolean;
   redaction?: RedactionOptions | null;
   resizeWidth?: number | null;
@@ -702,7 +707,10 @@ export interface ListCapturesOptions {
   /** Captures per page, 1-200 (default 25). */
   limit?: number;
   projectId?: string;
-  /** Only captures with this status, or one of these. Queued and running captures are not listed. */
+  /**
+   * Only captures with this status, or one of these. Queued and running captures are not listed. An
+   * empty list is refused: it would list every capture.
+   */
   status?: TerminalStatus | TerminalStatus[];
   /** The `nextCursor` of the previous page. */
   cursor?: string;
@@ -1454,7 +1462,7 @@ export interface PixelhookClientConfig {
 }
 
 /** The SDK version, sent as `User-Agent` / `X-Pixelhook-Client: pixelhook-js/<version>`. */
-export const SDK_VERSION = "3.4.0";
+export const SDK_VERSION = "3.4.1";
 
 const CLIENT_ID = `pixelhook-js/${SDK_VERSION}`;
 const DEFAULT_BASE_URL = "https://pixelhook.dev";
@@ -2231,7 +2239,7 @@ export class PixelhookClient {
    * One page of the project's captures, newest first. Pass `nextCursor` back as `cursor` for the
    * next page; or iterate every capture with {@link iterateCaptures}.
    */
-  listCaptures({
+  async listCaptures({
     limit = 25,
     projectId,
     status,
@@ -2239,7 +2247,10 @@ export class PixelhookClient {
   }: ListCapturesOptions = {}): Promise<ListCapturesResponse> {
     const params = new URLSearchParams({ limit: String(limit) });
     if (projectId) params.set("projectId", projectId);
-    if (status?.length) params.set("status", String(status));
+    if (Array.isArray(status) && !String(status)) {
+      throw new TypeError("status must not be an empty list: leave it out to list every capture");
+    }
+    if (status) params.set("status", String(status));
     if (cursor) params.set("cursor", cursor);
     return this.request(`/api/v1/captures?${params.toString()}`, "GET");
   }

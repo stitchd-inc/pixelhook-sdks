@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.4.1 (2026-12-29)
+
+New:
+
+- `FlowCaptureOptions` has `goal`: what the whole flow is for. Self-healing reads it.
+
+Fixed:
+
+- `listCaptures()` and `iterateCaptures()` reject an empty `status` list with a `TypeError`, before any
+  request. An empty list was sent as no filter, so a loop that deletes what it gets could delete every
+  capture.
+
 ## 3.4.0 (2026-12-28)
 
 New:

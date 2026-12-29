@@ -880,6 +880,14 @@ class QueryStringTests(ClientTestCase):
         self.assertEqual(list(self.client.iter_captures(status=["failed", "blocked"])), [])
         self.assertTrue(self.req.full_url.endswith("?limit=100&status=failed%2Cblocked"))
 
+    def test_empty_status_list_is_refused_without_a_request(self) -> None:
+        for status in ([], [""], ()):
+            with self.assertRaisesRegex(ValueError, "empty list"):
+                self.client.list_captures(status=status)
+            with self.assertRaisesRegex(ValueError, "empty list"):
+                next(self.client.iter_captures(status=status))
+        self.assertEqual(self.opener.requests, [])
+
     def test_cancel(self) -> None:
         self.client.cancel_capture("cap 1")
         self.assertEqual(self.req.get_method(), "POST")
