@@ -1,11 +1,11 @@
 ---
 name: pixelhook
-description: Capture websites as screenshots (PNG, JPEG, WebP, AVIF, TIFF, GIF), PDFs, MP4 video, MHTML archives, rendered HTML, Markdown, structured JSON, element bounding boxes, or synthetic audits, and check Storybook UI changes with Visual Reviews, using Pixelhook's REST API, hosted MCP server (https://pixelhook.dev/mcp), or Capture Flows with plain-text interactive steps. Use whenever an agent or developer needs to visually inspect a live webpage, render HTML to PDF/image, extract clean Markdown from JS-heavy pages, run multi-step browser flows, generate cached signed screenshot URLs, check its own UI changes before a push, or fix visual changes that a reviewer rejected.
+description: Capture websites as screenshots (PNG, JPEG, WebP, AVIF, TIFF, GIF), PDFs, MP4 video, MHTML archives, rendered HTML, Markdown, structured JSON, element bounding boxes, or synthetic audits, and check UI changes in Storybook or Playwright screenshots with Visual Reviews, using Pixelhook's REST API, hosted MCP server (https://pixelhook.dev/mcp), or Capture Flows with plain-text interactive steps. Use whenever an agent or developer needs to visually inspect a live webpage, render HTML to PDF/image, extract clean Markdown from JS-heavy pages, run multi-step browser flows, generate cached signed screenshot URLs, check its own UI changes before a push, or fix visual changes that a reviewer rejected.
 ---
 
 # Pixelhook Website Capture & Intelligence
 
-Pixelhook (`https://pixelhook.dev`) is a developer- and AI-agent-first website capture API and hosted MCP server, with visual reviews for Storybook.
+Pixelhook (`https://pixelhook.dev`) is a developer- and AI-agent-first website capture API and hosted MCP server, with visual reviews for Storybook and Playwright screenshots.
 
 ## Authentication
 

@@ -1,6 +1,6 @@
 # pixelhook-sdks
 
-Official client libraries and agent skill for [Pixelhook](https://pixelhook.dev), the website capture API, visual reviews for Storybook and hosted MCP server.
+Official client libraries and agent skill for [Pixelhook](https://pixelhook.dev), the website capture API, visual reviews for Storybook and Playwright screenshots, and hosted MCP server.
 
 | Path | Package |
 | --- | --- |
