@@ -1,6 +1,6 @@
 # pixelhook-sdks
 
-Official client libraries and agent skill for [Pixelhook](https://pixelhook.dev), the website capture API and hosted MCP server.
+Official client libraries and agent skill for [Pixelhook](https://pixelhook.dev), the website capture API, visual reviews for Storybook and hosted MCP server.
 
 | Path | Package |
 | --- | --- |
@@ -10,7 +10,7 @@ Official client libraries and agent skill for [Pixelhook](https://pixelhook.dev)
 
 ## Integrations
 
-Not published yet. [PUBLISHING.md](PUBLISHING.md#integrations) says how to publish them (Zapier: its README). The GitHub Action is in its own repository, [`stitchd-inc/pixelhook-action`](https://github.com/stitchd-inc/pixelhook-action).
+The n8n and AI SDK packages are on npm, and the LangChain and LlamaIndex packages are on PyPI. [PUBLISHING.md](PUBLISHING.md#integrations) says how to release them (Zapier: its README). The GitHub Action is in its own repository, [`stitchd-inc/pixelhook-action`](https://github.com/stitchd-inc/pixelhook-action).
 
 | Path | What it is |
 | --- | --- |

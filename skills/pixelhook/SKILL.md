@@ -1,11 +1,11 @@
 ---
 name: pixelhook
-description: Capture websites as screenshots (PNG, JPEG, WebP, AVIF, TIFF, GIF), PDFs, MP4 video, MHTML archives, rendered HTML, Markdown, structured JSON, element bounding boxes, or synthetic audits using Pixelhook's REST API, hosted MCP server (https://pixelhook.dev/mcp), or Capture Flows with plain-text interactive steps. Use whenever an agent or developer needs to visually inspect a live webpage, render HTML to PDF/image, extract clean Markdown from JS-heavy pages, run multi-step browser flows, or generate cached signed screenshot URLs.
+description: Capture websites as screenshots (PNG, JPEG, WebP, AVIF, TIFF, GIF), PDFs, MP4 video, MHTML archives, rendered HTML, Markdown, structured JSON, element bounding boxes, or synthetic audits, and check Storybook UI changes with Visual Reviews, using Pixelhook's REST API, hosted MCP server (https://pixelhook.dev/mcp), or Capture Flows with plain-text interactive steps. Use whenever an agent or developer needs to visually inspect a live webpage, render HTML to PDF/image, extract clean Markdown from JS-heavy pages, run multi-step browser flows, generate cached signed screenshot URLs, check its own UI changes before a push, or fix visual changes that a reviewer rejected.
 ---
 
 # Pixelhook Website Capture & Intelligence
 
-Pixelhook (`https://pixelhook.dev`) is a developer- and AI-agent-first website capture API and hosted MCP server.
+Pixelhook (`https://pixelhook.dev`) is a developer- and AI-agent-first website capture API and hosted MCP server, with visual reviews for Storybook.
 
 ## Authentication
 
@@ -65,7 +65,7 @@ Connect any MCP-compatible client (Claude Code, Claude Desktop, Cursor, Windsurf
 
 Capture, extract, inspect, audit, compare and run-flow tools are asynchronous: they return an `id` and `status: "queued"` at once. Call `pixelhook_get_capture` (or `pixelhook_get_audit` / `pixelhook_get_comparison` / `pixelhook_get_flow_run`) with that id until `status` is `completed`, `failed` or `blocked` (`blocked`: a bot challenge or access block; 0 credits, do not retry in a tight loop).
 
-Visual Reviews compare the Storybook of a pull request with the approved version. To fix what a reviewer rejected, call `pixelhook_get_visual_review` with the `pullRequest` number. To see what your own changes look like before you push, call `pixelhook_start_visual_check`, run the upload command it returns, then call `pixelhook_get_visual_check` until `status` is no longer `queued` or `rendering`. You can't approve changes: a person does that.
+Visual Reviews compare the Storybook of a pull request with the approved version. To fix what a reviewer rejected, call `pixelhook_get_visual_review` with the `pullRequest` number. To see what your own changes look like before you push, call `pixelhook_start_visual_check`, run the upload command it returns, then call `pixelhook_get_visual_check` until `status` is no longer `queued` or `rendering`. By default, a check uses the devices and modes (such as a dark theme) of the build it is compared with. `unstable: true` on a change means that two screenshots of the same build differ, so your code may not be the reason. Don't skip stories, ignore areas or drop modes to hide a difference: that needs an approval too. You can't approve changes: a person does that. Setup and options: `https://pixelhook.dev/docs/visual-reviews`.
 
 `pixelhook_capture` accepts every REST capture option (the same names, types and limits as `POST /api/v1/captures`). Without `formats` it returns `["png", "markdown"]`, so you get readable page text with the screenshot; the REST API defaults to `["png"]`. The `json` format needs `extractSelectors`. Pass `preset: "<id or name>"` to start from a capture preset saved in the project (`/api/v1/presets`); options in the call override the preset's.
 
