@@ -45,7 +45,7 @@ GitHub creates the `npm` and `pypi` environments on the first run. To make each 
 1. Set the new version:
    - JavaScript: `version` in `sdks/javascript/package.json` and `package-lock.json`.
    - Python: `version` in `sdks/python/pyproject.toml` and `__version__` in `sdks/python/pixelhook/__init__.py`. The two values must be the same.
-2. Add a section to the package's `CHANGELOG.md`.
+2. Add a section to the package's `CHANGELOG.md`, with the release date: `## 3.6.0 (2026-12-30)`.
 3. Merge the change to `main`.
 4. Push a tag that has the same version:
 
@@ -111,7 +111,7 @@ The Zapier app is not on a registry: push it with the Zapier CLI (see [`integrat
    - ai-sdk: `version` in `package.json` and `package-lock.json`.
    - langchain-pixelhook: `version` in `pyproject.toml` and `__version__` in `langchain_pixelhook/__init__.py`.
    - llama-index-readers-pixelhook: `version` in `pyproject.toml`.
-2. Add a section to the package's `CHANGELOG.md`.
+2. Add a section to the package's `CHANGELOG.md`, with the release date: `## 3.6.0 (2026-12-30)`.
 3. Merge the change to `main`.
 4. Push the tag, for example:
 

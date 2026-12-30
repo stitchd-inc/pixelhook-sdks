@@ -1,6 +1,14 @@
 # Changelog
 
-## 3.5.0
+## 3.6.0 (2026-12-30)
+
+New:
+
+- Visual Reviews: `list_visual_review_builds()` and `get_visual_review_build()` read the builds of a project and
+  their screenshots, `download_visual_review_image()` gets an image or its difference, and
+  `cancel_visual_review_build()` stops a build. Only a signed-in person can approve changes.
+
+## 3.5.0 (2026-12-29)
 
 New:
 

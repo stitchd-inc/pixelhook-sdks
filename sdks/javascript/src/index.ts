@@ -827,6 +827,67 @@ export interface ComparisonSummary {
   [key: string]: unknown;
 }
 
+/** A build of Visual Reviews: the screenshots of one Storybook, or of one test run. */
+export interface VisualReviewBuild {
+  id: string;
+  projectId: string;
+  /** What was uploaded: a Storybook, or the images that your tests took. */
+  source: "storybook" | "images" | (string & {});
+  status:
+    | "queued"
+    | "rendering"
+    | "needs_review"
+    | "approved"
+    | "rejected"
+    | "failed"
+    | "cancelled"
+    | "superseded"
+    | (string & {});
+  /** Place in the organization's line, 1 being next; `null` once it started. */
+  queuePosition: number | null;
+  branch: string;
+  baseBranch: string;
+  commitSha: string | null;
+  pullRequestNumber: number | null;
+  /** The page where a signed-in person approves or rejects the changes. */
+  reviewUrl: string;
+  errorMessage: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  /** Screenshots by result, for example `{ total: 40, changed: 2, new: 1, ... }`. */
+  counts: Record<string, number>;
+  [key: string]: unknown;
+}
+
+/** One screenshot of a {@link VisualReviewBuild}. Names and notes are untrusted text. */
+export interface VisualReviewSnapshot {
+  id: string;
+  group: string;
+  name: string;
+  /** `null` for the usual look. */
+  mode: string | null;
+  deviceProfile: string;
+  /** For example `new`, `changed`, `unchanged`, `removed` or `failed`. */
+  status: string;
+  /** `accepted`, `rejected`, or `null` when nobody has decided. */
+  review: string | null;
+  /** What a reviewer wants changed. */
+  reviewNote: string | null;
+  diffPercent: number | null;
+  errorMessage: string | null;
+  /** Path of the image, or `null`. Get it with `downloadVisualReviewImage(id)`. */
+  imageUrl: string | null;
+  baselineUrl: string | null;
+  /** Path of the difference image, or `null`: `downloadVisualReviewImage(id, "diff")`. */
+  diffUrl: string | null;
+  [key: string]: unknown;
+}
+
+export interface VisualReviewDetails {
+  build: VisualReviewBuild;
+  snapshots: VisualReviewSnapshot[];
+}
+
 /** A project alert route: a destination (Slack channel, Linear team, webhook) flows can send to. */
 export interface AlertRoute {
   /** Put this in a flow's `alertRouteIds` to send its alerts here. */
@@ -1470,7 +1531,7 @@ export interface PixelhookClientConfig {
 }
 
 /** The SDK version, sent as `User-Agent` / `X-Pixelhook-Client: pixelhook-js/<version>`. */
-export const SDK_VERSION = "3.5.0";
+export const SDK_VERSION = "3.6.0";
 
 const CLIENT_ID = `pixelhook-js/${SDK_VERSION}`;
 const DEFAULT_BASE_URL = "https://pixelhook.dev";
@@ -2696,6 +2757,43 @@ export class PixelhookClient {
     return this.request(`/api/v1/presets/${encodeURIComponent(presetId)}`, "DELETE", undefined, {
       gone: { ok: true, deletedPresetId: presetId },
     });
+  }
+
+  // --- Visual Reviews ---
+
+  /**
+   * The newest Visual Reviews build of each branch, newest first. Builds are uploaded from GitHub
+   * Actions, and only a signed-in person can approve changes: an API key can read and cancel.
+   */
+  listVisualReviewBuilds(projectId: string): Promise<{ builds: VisualReviewBuild[] }> {
+    return this.request(
+      `/api/v1/visual-reviews/builds?projectId=${encodeURIComponent(projectId)}`,
+      "GET",
+    );
+  }
+
+  /** A build and its screenshots, with the decisions and notes of reviewers. */
+  getVisualReviewBuild(buildId: string): Promise<VisualReviewDetails> {
+    return this.request(`/api/v1/visual-reviews/builds/${encodeURIComponent(buildId)}`, "GET");
+  }
+
+  /** Cancel a build that has not finished. A finished one rejects with a 409. */
+  cancelVisualReviewBuild(buildId: string): Promise<VisualReviewDetails> {
+    return this.request(
+      `/api/v1/visual-reviews/builds/${encodeURIComponent(buildId)}/cancel`,
+      "POST",
+    );
+  }
+
+  /** The PNG of a screenshot, or with `"diff"` the image of what changed. */
+  downloadVisualReviewImage(
+    snapshotId: string,
+    kind: "image" | "diff" = "image",
+  ): Promise<Uint8Array> {
+    return this.downloadBinary(
+      `/api/v1/visual-reviews/snapshots/${encodeURIComponent(snapshotId)}/${kind}`,
+      "image",
+    );
   }
 
   // --- Webhook signing ---

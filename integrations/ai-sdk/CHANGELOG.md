@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0
+## 0.3.0 (2026-12-29)
 
 - `captureScreenshot` uses `deviceProfile` and `fullPage` from `captureOptions` when the model does not
   choose them. It always sent `desktop` and `false`.
@@ -14,15 +14,15 @@
 - Needs `@pixelhook/sdk` 3.4.0 or later (was 3.2.1): wait limits include the retries of a poll, and an
   invalid API key is not shown in an error message.
 
-## 0.2.2
+## 0.2.2 (2026-12-21)
 
 - README: the example API key starts with `pl_live_`, like real Pixelhook keys (it showed `ph_live_`).
 
-## 0.2.1
+## 0.2.1 (2026-12-21)
 
 - Needs `@pixelhook/sdk` 3.2.1 or later (was `^3.1.1`). 3.2.1 changes only documentation.
 
-## 0.2.0
+## 0.2.0 (2026-12-21)
 
 - The tool outputs have `diagnosticsSummary` when the capture has something to report: one line
   about what stealth and the managed proxy did, or that the final page was a bot challenge, for
@@ -31,7 +31,7 @@
   plans) and the managed residential proxy (`proxyMode: "always"`, `proxyCountry`; Pro plan and
   up). They are typed in `@pixelhook/sdk` 3.2.0 and later.
 
-## 0.1.0
+## 0.1.0 (2026-12-20, not published)
 
 First release.
 

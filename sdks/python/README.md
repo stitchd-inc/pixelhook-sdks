@@ -521,6 +521,23 @@ secret = client.get_webhook_signing_secret("proj_123")["signingSecret"]
 rotated = client.rotate_webhook_signing_secret("proj_123")
 ```
 
+## Visual Reviews
+
+Read the builds that your GitHub Actions uploaded. The API key needs the `capture` tool. Approving
+changes needs a signed-in person, so the SDK has no method for it.
+
+```python
+builds = client.list_visual_review_builds("proj_123")["builds"]  # the newest of each branch
+review = client.get_visual_review_build(builds[0]["id"])
+print(review["build"]["status"], review["build"]["reviewUrl"])
+for s in review["snapshots"]:
+    if s["review"] == "rejected":
+        print(s["group"], s["name"], s["reviewNote"])
+        if s["diffUrl"]:
+            client.download_visual_review_image(s["id"], "diff")  # PNG bytes
+client.cancel_visual_review_build("vb_123")  # only while it is queued or rendering
+```
+
 ## Verifying Webhook Signatures
 
 Pixelhook signs every webhook delivery, keyed with your webhook secret:
