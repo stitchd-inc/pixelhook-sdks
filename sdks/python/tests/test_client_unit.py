@@ -898,6 +898,21 @@ class QueryStringTests(ClientTestCase):
         self.assertEqual(self.req.get_method(), "POST")
         self.assertTrue(self.req.full_url.endswith("/api/v1/flows/flow_1/runs/run_1/cancel"))
 
+    def test_visual_review_builds(self) -> None:
+        base = "/api/v1/visual-reviews"
+        self.client.list_visual_review_builds("proj 1")
+        self.assertTrue(self.req.full_url.endswith(f"{base}/builds?projectId=proj+1"))
+        self.client.get_visual_review_build("vb 1")
+        self.assertEqual(self.req.get_method(), "GET")
+        self.assertTrue(self.req.full_url.endswith(f"{base}/builds/vb%201"))
+        self.client.cancel_visual_review_build("vb_1")
+        self.assertEqual(self.req.get_method(), "POST")
+        self.assertTrue(self.req.full_url.endswith(f"{base}/builds/vb_1/cancel"))
+        self.assertIsInstance(self.client.download_visual_review_image("vs_1"), bytes)
+        self.assertTrue(self.req.full_url.endswith(f"{base}/snapshots/vs_1/image"))
+        self.client.download_visual_review_image("vs_1", "diff")
+        self.assertTrue(self.req.full_url.endswith(f"{base}/snapshots/vs_1/diff"))
+
     def test_empty_and_dot_ids_are_refused(self) -> None:
         for bad in ("", ".", ".."):
             with self.subTest(id=bad), self.assertRaisesRegex(ValueError, "An id must not be"):

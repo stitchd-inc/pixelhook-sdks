@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0
+## 0.4.0 (2026-12-29)
 
 - Capture > Create: a **Preset** now keeps its own formats, device and full-page setting unless you change these fields in the node. Before, the node's defaults (PNG, Desktop, off) always replaced them. To force a default over a preset, put it in **Additional Options (JSON)**. Without a preset, nothing changes.
 - Capture > Create downloads the file that the preset's formats produced.
@@ -9,27 +9,27 @@
 - Errors while waiting have the job's ID in the output (with **On Error** > **Continue**).
 - Credentials: the Base URL must use `https://`. `http://` works only for `localhost`, `127.0.0.1` and `[::1]`, so the API key is never sent in clear text. If your self-hosted Pixelhook uses `http://` on another host, add TLS before you update.
 
-## 0.3.0
+## 0.3.0 (2026-12-27, not published)
 
 - Capture > Create: new format **Accessibility** (1 extra credit), the WCAG 2.2 A and AA problems of the page. An API key made before this format existed does not allow it: create a new key.
 - The credential's description no longer mentions agent keys. Pixelhook has one kind of API key now, and existing agent keys keep working.
 
-## 0.2.2
+## 0.2.2 (2026-12-21)
 
 - New Pixelhook logo on the nodes and the credentials.
 
-## 0.2.1
+## 0.2.1 (2026-12-21)
 
 - Capture > Create: the Stealth option's description and the README say stealth needs the URL
   source. The API refuses `auto` or `always` on an HTML capture with `VALIDATION_ERROR`.
 
-## 0.2.0
+## 0.2.0 (2026-12-21)
 
 - Capture > Create: new options **Stealth** (`off`, `auto`, `always`; paid plans, 1 extra credit when used), **Proxy Mode** (`always` loads the page through Pixelhook's managed residential proxy; Pro plan and up) and **Proxy Country** (the proxy's exit country).
 - Markdown > Extract: the output has `diagnosticsSummary`, the one-line summary of what stealth and the managed proxy did (null when there is nothing to report). Capture > Create and Get return the full `diagnostics` object from the API.
 - Capture > Get Many: the Status filter offers only Completed, Failed and Blocked. The API lists only finished captures and refuses `queued` and `running` with `VALIDATION_ERROR`.
 
-## 0.1.0
+## 0.1.0 (2026-12-20, not published)
 
 First release.
 

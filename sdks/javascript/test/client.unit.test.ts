@@ -676,6 +676,35 @@ describe("query-string encoding", () => {
     expect(lastCall(fetchMock).init.method).toBe("POST");
   });
 
+  it("reads and cancels visual review builds", async () => {
+    await client.listVisualReviewBuilds("proj 1");
+    expect(lastCall(fetchMock).url).toBe(
+      "https://pixelhook.dev/api/v1/visual-reviews/builds?projectId=proj%201",
+    );
+    await client.getVisualReviewBuild("vb 1");
+    expect(lastCall(fetchMock).url).toBe(
+      "https://pixelhook.dev/api/v1/visual-reviews/builds/vb%201",
+    );
+    expect(lastCall(fetchMock).init.method).toBe("GET");
+    await client.cancelVisualReviewBuild("vb_1");
+    expect(lastCall(fetchMock).url).toBe(
+      "https://pixelhook.dev/api/v1/visual-reviews/builds/vb_1/cancel",
+    );
+    expect(lastCall(fetchMock).init.method).toBe("POST");
+  });
+
+  it("downloads the image and the difference of a visual review screenshot", async () => {
+    fetchMock.mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
+    expect(await client.downloadVisualReviewImage("vs_1")).toEqual(new Uint8Array([1, 2, 3]));
+    expect(lastCall(fetchMock).url).toBe(
+      "https://pixelhook.dev/api/v1/visual-reviews/snapshots/vs_1/image",
+    );
+    await client.downloadVisualReviewImage("vs_1", "diff");
+    expect(lastCall(fetchMock).url).toBe(
+      "https://pixelhook.dev/api/v1/visual-reviews/snapshots/vs_1/diff",
+    );
+  });
+
   it.each(["", ".", ".."])("refuses the id %j, which fetch would resolve away", async (id) => {
     await expect(client.getCapture(id)).rejects.toThrow(/An id must not be/);
     await expect(client.getFlowRun(id, "x")).rejects.toThrow(/An id must not be/);

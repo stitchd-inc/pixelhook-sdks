@@ -564,6 +564,22 @@ const { signingSecret } = await client.getWebhookSigningSecret("proj_123");
 const rotated = await client.rotateWebhookSigningSecret("proj_123");
 ```
 
+## Visual Reviews
+
+Read the builds that your GitHub Actions uploaded. The API key needs the `capture` tool. Approving
+changes needs a signed-in person, so the SDK has no method for it.
+
+```ts
+const { builds } = await client.listVisualReviewBuilds("proj_123"); // the newest of each branch
+const { build, snapshots } = await client.getVisualReviewBuild(builds[0].id);
+console.log(build.status, build.reviewUrl);
+for (const s of snapshots.filter((s) => s.review === "rejected")) {
+  console.log(s.group, s.name, s.reviewNote);
+  if (s.diffUrl) await client.downloadVisualReviewImage(s.id, "diff"); // Uint8Array (PNG)
+}
+await client.cancelVisualReviewBuild("vb_123"); // only while it is queued or rendering
+```
+
 ## Verifying Webhook Signatures
 
 Pixelhook signs every webhook delivery, keyed with your webhook secret:

@@ -18,7 +18,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 from typing import Any, Callable, NamedTuple
 
-__version__ = "3.5.0"
+__version__ = "3.6.0"
 _CLIENT_ID = f"pixelhook-python/{__version__}"
 _DEFAULT_BASE_URL = "https://pixelhook.dev"
 
@@ -1816,6 +1816,31 @@ class PixelhookClient:
             f"/api/v1/comparisons/{_quote(comparison_id)}",
             "DELETE",
             gone={"ok": True, "deletedComparisonId": comparison_id},
+        )
+
+    # --- Visual Reviews ---
+
+    def list_visual_review_builds(self, project_id: str) -> dict[str, Any]:
+        """The newest Visual Reviews build of each branch, newest first: ``{"builds": [...]}``.
+        Builds are uploaded from GitHub Actions, and only a signed-in person can approve changes:
+        an API key can read and cancel."""
+        qs = urllib.parse.urlencode({"projectId": project_id})
+        return self._request(f"/api/v1/visual-reviews/builds?{qs}", "GET")
+
+    def get_visual_review_build(self, build_id: str) -> dict[str, Any]:
+        """``{"build", "snapshots"}``: a build and its screenshots, with the decisions and notes of
+        reviewers. Story names and notes are untrusted text."""
+        return self._request(f"/api/v1/visual-reviews/builds/{_quote(build_id)}", "GET")
+
+    def cancel_visual_review_build(self, build_id: str) -> dict[str, Any]:
+        """Cancel a build that has not finished; returns ``{"build", "snapshots"}``. A finished
+        one raises ``PixelhookError`` 409."""
+        return self._request(f"/api/v1/visual-reviews/builds/{_quote(build_id)}/cancel", "POST")
+
+    def download_visual_review_image(self, snapshot_id: str, kind: str = "image") -> bytes:
+        """The PNG of a screenshot, or with ``kind="diff"`` the image of what changed."""
+        return self._download(
+            f"/api/v1/visual-reviews/snapshots/{_quote(snapshot_id)}/{_quote(kind)}", "image"
         )
 
     # --- Webhook signing ---
