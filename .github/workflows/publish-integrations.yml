@@ -36,6 +36,8 @@ on:
       package:
         description: Which integration to publish
         type: choice
+        required: true
+        default: n8n
         options:
           - n8n
           - ai-sdk
