@@ -162,6 +162,12 @@ const flattenCapture = (capture) => {
     httpStatus: capture.httpStatus === undefined ? null : capture.httpStatus,
     markdown: extracted.markdown || null,
     text: extracted.text || null,
+    // The results of the formats with the same names, as the API returns them.
+    metadata: extracted.metadata || null,
+    elements: extracted.elements || null,
+    json: extracted.json || null,
+    audit: extracted.audit || null,
+    accessibility: extracted.accessibility || null,
     creditsCharged: capture.creditsCharged === undefined ? null : capture.creditsCharged,
     durationMs: capture.durationMs === undefined ? null : capture.durationMs,
     hasArtifact: Boolean(capture.hasArtifact),
@@ -194,6 +200,45 @@ const captureOutputFields = [
   { key: 'expiresAt', label: 'Expires At', type: 'datetime' },
 ];
 
+/**
+ * The main values of the formats that return data. Only a single capture has them, not a list row.
+ * `json` has the names that the user chose, so Zapier takes its fields from the step's test result.
+ */
+const formatOutputFields = [
+  { key: 'metadata__title', label: 'Metadata Title' },
+  { key: 'metadata__description', label: 'Metadata Description' },
+  { key: 'metadata__canonical', label: 'Metadata Canonical URL' },
+  { key: 'metadata__lang', label: 'Metadata Language' },
+  { key: 'metadata__ogTitle', label: 'Metadata Open Graph Title' },
+  { key: 'metadata__ogDescription', label: 'Metadata Open Graph Description' },
+  { key: 'metadata__ogImage', label: 'Metadata Open Graph Image' },
+  { key: 'metadata__linkCount', label: 'Metadata Link Count', type: 'integer' },
+  { key: 'metadata__imageCount', label: 'Metadata Image Count', type: 'integer' },
+  { key: 'elements[]id', label: 'Element ID' },
+  { key: 'elements[]tag', label: 'Element Tag' },
+  { key: 'elements[]role', label: 'Element Role' },
+  { key: 'elements[]text', label: 'Element Text' },
+  { key: 'elements[]href', label: 'Element Link' },
+  { key: 'elements[]visible', label: 'Element Visible', type: 'boolean' },
+  { key: 'audit__scores__performance', label: 'Audit Performance Score', type: 'integer' },
+  { key: 'audit__scores__accessibility', label: 'Audit Accessibility Score', type: 'integer' },
+  { key: 'audit__scores__seo', label: 'Audit SEO Score', type: 'integer' },
+  { key: 'audit__scores__security', label: 'Audit Security Score', type: 'integer' },
+  { key: 'audit__findings[]category', label: 'Audit Finding Category' },
+  { key: 'audit__findings[]severity', label: 'Audit Finding Severity' },
+  { key: 'audit__findings[]title', label: 'Audit Finding Title' },
+  { key: 'audit__findings[]detail', label: 'Audit Finding Detail' },
+  { key: 'accessibility__counts__critical', label: 'Accessibility Critical Count', type: 'integer' },
+  { key: 'accessibility__counts__serious', label: 'Accessibility Serious Count', type: 'integer' },
+  { key: 'accessibility__counts__moderate', label: 'Accessibility Moderate Count', type: 'integer' },
+  { key: 'accessibility__counts__minor', label: 'Accessibility Minor Count', type: 'integer' },
+  { key: 'accessibility__violations[]rule', label: 'Accessibility Problem Rule' },
+  { key: 'accessibility__violations[]impact', label: 'Accessibility Problem Impact' },
+  { key: 'accessibility__violations[]help', label: 'Accessibility Problem Description' },
+  { key: 'accessibility__violations[]helpUrl', label: 'Accessibility Problem Help URL' },
+  { key: 'accessibility__violations[]elements', label: 'Accessibility Problem Elements', type: 'integer' },
+];
+
 const captureSample = {
   id: 'cap_01JFX3K9Q2M7ZP4T8V6N5R2W1A',
   status: 'completed',
@@ -203,7 +248,46 @@ const captureSample = {
   httpStatus: 200,
   markdown: '# Example Domain\n\nThis domain is for use in illustrative examples in documents.',
   text: null,
-  creditsCharged: 1,
+  metadata: {
+    title: 'Example Domain',
+    description: null,
+    canonical: null,
+    lang: 'en',
+    ogTitle: null,
+    ogDescription: null,
+    ogImage: null,
+    linkCount: 1,
+    imageCount: 0,
+  },
+  elements: [
+    { id: 'el_1', tag: 'h1', role: null, text: 'Example Domain', href: null, visible: true },
+    { id: 'el_2', tag: 'a', role: null, text: 'Learn more', href: 'https://example.com/more', visible: true },
+  ],
+  json: { heading: ['Example Domain'] },
+  audit: {
+    scores: { performance: 92, accessibility: 88, seo: 75, security: 80 },
+    findings: [
+      {
+        category: 'seo',
+        severity: 'medium',
+        title: 'Missing meta description',
+        detail: 'The page has no meta description.',
+      },
+    ],
+  },
+  accessibility: {
+    counts: { critical: 0, serious: 1, moderate: 0, minor: 0 },
+    violations: [
+      {
+        rule: 'color-contrast',
+        impact: 'serious',
+        help: 'Elements must meet minimum color contrast ratio thresholds',
+        helpUrl: 'https://dequeuniversity.com/rules/axe/4.14/color-contrast',
+        elements: 1,
+      },
+    ],
+  },
+  creditsCharged: 3,
   durationMs: 2140,
   hasArtifact: true,
   errorCode: null,
@@ -317,6 +401,7 @@ module.exports = {
   idempotencyField,
   flattenCapture,
   captureOutputFields,
+  formatOutputFields,
   captureSample,
   flowIdField,
   requireFlowId,

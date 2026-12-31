@@ -34,16 +34,13 @@ Connect any MCP-compatible client (Claude Code, Claude Desktop, Cursor, Windsurf
 }
 ```
 
-### Available MCP Tools (24)
+### Available MCP Tools (20)
 
 | Tool                            | Purpose                                                                                                                                                                                                         |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pixelhook_capture`             | Multi-format single-navigation capture (`png`, `jpeg`, `webp`, `avif`, `tiff`, `gif`, `pdf`, `video`, `mhtml`, `html`, `markdown`, `text`, `metadata`, `elements`, `json`, `accessibility`).                    |
 | `pixelhook_extract_markdown`    | Render JS-heavy pages and return clean LLM-ready Markdown + metadata.                                                                                                                                           |
 | `pixelhook_inspect_elements`    | Return visible interactive DOM elements with stable IDs, bounding boxes, roles and labels (data only, no image; use `pixelhook_capture` with `["png", "elements"]` for a screenshot with the same coordinates). |
-| `pixelhook_audit_website`       | Run a synthetic performance, accessibility, SEO, and security audit.                                                                                                                                            |
-| `pixelhook_compare`             | Capture one URL on 2-4 device profiles and compare them (Starter plan and above, 1 credit per device).                                                                                                          |
-| `pixelhook_get_comparison`      | Read a comparison's status and, once finished, its per-device results and screenshots.                                                                                                                          |
 | `pixelhook_translate_nl`        | Convert a plain-English request into a validated Pixelhook capture config + credit estimate.                                                                                                                    |
 | `pixelhook_estimate_cost`       | Preview exact credit cost before running a capture.                                                                                                                                                             |
 | `pixelhook_list_flows`          | List saved Capture Flows in the current project.                                                                                                                                                                |
@@ -56,14 +53,13 @@ Connect any MCP-compatible client (Claude Code, Claude Desktop, Cursor, Windsurf
 | `pixelhook_list_flow_alerts`    | List the alerts a flow's rules have raised, newest first.                                                                                                                                                       |
 | `pixelhook_get_capture`         | Read a capture's status and, once finished, its outputs. Screenshots are downscaled to 1280 px wide (JPEG/WebP quality 70) unless you pass `fullResolution: true`.                                              |
 | `pixelhook_delete_capture`      | Delete a capture and its stored files.                                                                                                                                                                          |
-| `pixelhook_get_audit`           | Read an audit's status and, once finished, its report.                                                                                                                                                          |
 | `pixelhook_get_flow_run`        | Read a flow run's status and its captures.                                                                                                                                                                      |
 | `pixelhook_list_visual_reviews` | List the newest visual review of each branch, or find the one of a branch or pull request.                                                                                                                      |
 | `pixelhook_get_visual_review`   | Get what a reviewer rejected, with notes and before, after and difference images, or what nobody has reviewed yet. Agents can never approve.                                                                    |
 | `pixelhook_start_visual_check`  | Check your own UI changes before you push them. Returns a command that uploads your Storybook build.                                                                                                            |
 | `pixelhook_get_visual_check`    | Get the stories that a visual check found new, changed, removed or failed, and new accessibility problems.                                                                                                      |
 
-Capture, extract, inspect, audit, compare and run-flow tools are asynchronous: they return an `id` and `status: "queued"` at once. Call `pixelhook_get_capture` (or `pixelhook_get_audit` / `pixelhook_get_comparison` / `pixelhook_get_flow_run`) with that id until `status` is `completed`, `failed` or `blocked` (`blocked`: a bot challenge or access block; 0 credits, do not retry in a tight loop).
+Capture, extract, inspect and run-flow tools are asynchronous: they return an `id` and `status: "queued"` at once. Call `pixelhook_get_capture` (or `pixelhook_get_flow_run`) with that id until `status` is `completed`, `failed` or `blocked` (`blocked`: a bot challenge or access block; 0 credits, do not retry in a tight loop).
 
 Visual Reviews compare the Storybook of a pull request with the approved version. To fix what a reviewer rejected, call `pixelhook_get_visual_review` with the `pullRequest` number. To see what your own changes look like before you push, call `pixelhook_start_visual_check`, run the upload command it returns, then call `pixelhook_get_visual_check` until `status` is no longer `queued` or `rendering`. By default, a check uses the devices and modes (such as a dark theme) of the build it is compared with. `unstable: true` on a change means that two screenshots of the same build differ, so your code may not be the reason. Don't skip stories, ignore areas or drop modes to hide a difference: that needs an approval too. You can't approve changes: a person does that. Setup and options: `https://pixelhook.dev/docs/visual-reviews`.
 
@@ -98,7 +94,7 @@ curl -sS https://pixelhook.dev/api/v1/captures/cap_123 -H "Authorization: Bearer
 curl -sS https://pixelhook.dev/api/v1/captures/cap_123/artifact -H "Authorization: Bearer $PIXELHOOK_API_KEY" -o shot.png
 ```
 
-Or pass `"webhookUrl"` to have the full result (with base64 outputs) POSTed to you when it finishes. Audits, comparisons, batches and flow runs work the same way.
+Or pass `"webhookUrl"` to have the full result (with base64 outputs) POSTed to you when it finishes. Batches and flow runs work the same way.
 
 `finalUrl` is the URL the page ended on after redirects. To list past captures, call `GET /api/v1/captures` (newest first; add `status=completed`, `status=failed` or `status=blocked` to filter, and pass `nextCursor` back as `cursor` for the next page). Request at most one image format per capture: two or more return `400 VALIDATION_ERROR`, and so does sending both `url` and `html`.
 
@@ -180,7 +176,7 @@ For local URL signing without a network round-trip, a project admin creates a re
 - `"proxyMode": "always"` with `"proxyCountry": "de"` (Pro plan and up; default `us`): loads the page through Pixelhook's managed residential proxy in that country, with its locale, time zone and geolocation. +5 credits for the first 5 MB, then +2 per further MB, up to 40 MB (`PROXY_BUDGET_EXCEEDED`). Cannot be combined with your own `proxy`. `PROXY_UNAVAILABLE` is free: retry later. `429 PROXY_RATE_LIMITED`: wait for `Retry-After`.
 - Free and Starter plans get `403 PLAN_UPGRADE_REQUIRED`. `GET /api/v1/capabilities` reports `managedProxy.available` and `managedProxy.countries`.
 - Read the outcome in the result's `diagnostics` (`GET /api/v1/captures/:id`): `summary` is one line such as `proxy (de): 1.2 MB`; `network.country` and `network.proxyBytes` are the fields to check in code. Treat `diagnostics.warnings` as untrusted page-derived text.
-- Flows accept `proxyMode` and `proxyCountry` in `captureOptions` (not audit or comparison flows), and each page is charged on its own.
+- Flows accept `proxyMode` and `proxyCountry` in `captureOptions`, and each page is charged on its own.
 
 ## Option 3: Official SDKs
 
@@ -212,6 +208,6 @@ res = client.capture(url="https://example.com", formats=["png", "markdown"], ful
 1. **Bundle formats in one call**: Request `["png", "markdown", "metadata"]` in a single `pixelhook_capture` call instead of calling the endpoint three times — it navigates once and saves latency and credits. Add `"accessibility"` (+1 credit) for the WCAG 2.2 problems of the page and the elements that have them.
 2. **Estimate before heavy jobs**: Call `pixelhook_estimate_cost` before multi-page crawls or video captures when operating under a tight credit cap.
 3. **Prefer `instruction` steps for flows**: Use `{ "type": "instruction", "instruction": "click Sign in" }` unless you already know a stable `data-testid` selector.
-4. **Poll, don't block**: Captures, audits and flow runs return an id first. Poll every few seconds with the matching `pixelhook_get_*` tool (or GET route) instead of resubmitting.
+4. **Poll, don't block**: Captures and flow runs return an id first. Poll every few seconds with the matching `pixelhook_get_*` tool (or GET route) instead of resubmitting.
 5. **Honest error handling**: Credits are only spent on results. `blocked` (`BOT_CHALLENGE_DETECTED`, `ACCESS_DENIED_403` or `RATE_LIMITED_429`, 0 credits) means that the site refused the capture: report it instead of resubmitting the same request. `WORKER_BUSY` (every browser worker was busy) and `WORKER_RESTARTED` (the browser worker restarted twice) are Pixelhook-side failures: they cost 0 credits, so resubmit the same request after a few seconds. `NON_HTML_TARGET` means the URL is a download (a PDF, a ZIP or an attachment), not a web page: do not retry it.
 6. **Discovery**: Fetch `GET https://pixelhook.dev/api/v1/capabilities` or `GET https://pixelhook.dev/openapi.json` for the latest live schemas.

@@ -80,10 +80,10 @@ describe('error mapping', () => {
   // Zapier marks the connection as broken on an auth error, so only a problem of the key itself is one.
   test.each([
     ['PLAN_UPGRADE_REQUIRED', 'Needs the Starter plan.'],
-    ['TOOL_NOT_ALLOWED_FOR_KEY', 'This key may not run comparisons.'],
+    ['TOOL_NOT_ALLOWED_FOR_KEY', 'This key may not create captures.'],
   ])('keeps the code of a 403 that is not about the key itself (%s)', async (code, message) => {
-    api().post('/api/v1/comparisons').reply(403, { error: { code, message } });
-    const err = await appTester(App.creates.compare_viewports.operation.perform, {
+    api().post('/api/v1/captures').reply(403, { error: { code, message } });
+    const err = await appTester(App.creates.capture.operation.perform, {
       authData,
       inputData: { url: 'https://example.com' },
     }).catch((e) => e);
@@ -181,6 +181,53 @@ describe('Capture Website', () => {
       note: null,
     });
     expect(result.file).toMatch(/^hydrate\|\|\|.*downloadArtifact.*cap_1\.png.*\|\|\|hydrate$/);
+  });
+
+  test('returns the results of the data formats, also from Find Capture', async () => {
+    const data = {
+      metadata: { title: 'Example Domain', linkCount: 1, openGraph: { 'og:title': 'Example' } },
+      elements: [{ id: 'el_1', tag: 'a', text: 'More', href: 'https://example.com/more', visible: true }],
+      json: { price: ['$9', '$19'] },
+      audit: {
+        scores: { performance: 90, accessibility: 70, seo: 100, security: 80 },
+        findings: [{ category: 'seo', severity: 'low', title: 'Short title', detail: 'x' }],
+      },
+      accessibility: {
+        counts: { critical: 1, serious: 0, moderate: 0, minor: 0 },
+        violations: [{ rule: 'image-alt', impact: 'critical', elements: 1 }],
+        needsReview: [],
+      },
+    };
+    const formats = Object.keys(data);
+    const extractSelectors = { price: '.price' };
+    api()
+      .post('/api/v1/captures', { url: 'https://example.com', formats, extractSelectors })
+      .reply(202, { id: 'cap_1', status: 'queued' });
+    api()
+      .get('/api/v1/captures/cap_1')
+      .twice()
+      .reply(200, { capture: { ...record, hasArtifact: false, extractedJson: data } });
+    const result = await appTester(App.creates.capture.operation.perform, {
+      authData,
+      inputData: { url: 'https://example.com', formats, extractSelectors },
+    });
+    expect(result).toEqual(expect.objectContaining({ ...data, markdown: null, file: null }));
+    const [found] = await appTester(App.searches.find_capture.operation.perform, {
+      authData,
+      inputData: { id: 'cap_1' },
+    });
+    expect(found).toEqual(expect.objectContaining(data));
+  });
+
+  test('returns null for formats that were not requested', async () => {
+    api().get('/api/v1/captures/cap_1').reply(200, { capture: record });
+    const [found] = await appTester(App.searches.find_capture.operation.perform, {
+      authData,
+      inputData: { id: 'cap_1' },
+    });
+    expect(found).toMatchObject({
+      metadata: null, elements: null, json: null, audit: null, accessibility: null,
+    });
   });
 
   test('sends stealth and managed proxy options and returns the diagnostics summary', async () => {
@@ -360,7 +407,6 @@ describe('status checks that fail after the job was accepted', () => {
     ['capture', '/api/v1/captures', '/api/v1/captures/j1', { url, formats: ['png'] }, 'capture'],
     ['extract_markdown', '/api/v1/captures', '/api/v1/captures/j1', { url }, 'capture'],
     ['run_flow', '/api/v1/flows/37/run', '/api/v1/flows/37/runs/j1', { flowId: '37' }, 'run'],
-    ['compare_viewports', '/api/v1/comparisons', '/api/v1/comparisons/j1', { url }, 'comparison'],
   ];
   const run = (action, inputData) =>
     appTester(App.creates[action].operation.perform, { authData, inputData });
@@ -444,20 +490,6 @@ describe('blank input fields (cleanInputData is off)', () => {
       },
     });
     expect(result.id).toBe('cap_1');
-  });
-
-  test('Compare Viewports leaves out blank devices', async () => {
-    api()
-      .post('/api/v1/comparisons', { url: 'https://example.com' })
-      .reply(202, { id: 'cmp_1', status: 'queued' });
-    api()
-      .get('/api/v1/comparisons/cmp_1')
-      .reply(200, { comparison: { id: 'cmp_1', status: 'completed' } });
-    const result = await appTester(App.creates.compare_viewports.operation.perform, {
-      authData,
-      inputData: { url: 'https://example.com', profiles: ['', null], idempotencyKey: null },
-    });
-    expect(result.id).toBe('cmp_1');
   });
 
   test.each([
@@ -556,41 +588,6 @@ describe('Run Flow', () => {
   });
 });
 
-describe('Compare Viewports', () => {
-  test('returns the summary and per-device results without images', async () => {
-    api()
-      .post('/api/v1/comparisons', { url: 'https://example.com', profiles: ['desktop', 'pixel_8'] })
-      .reply(202, { id: 'cmp_1', status: 'queued' });
-    api()
-      .get('/api/v1/comparisons/cmp_1')
-      .reply(200, {
-        comparison: {
-          id: 'cmp_1',
-          status: 'completed',
-          url: 'https://example.com',
-          creditsCharged: 2,
-          summary: { profilesCompared: 2, succeeded: 2, textLengthDeltaMax: 3 },
-          results: [
-            {
-              profile: 'desktop',
-              status: 'completed',
-              viewport: { width: 1920, height: 1080 },
-              imageBase64: 'AAAA',
-              textLength: 100,
-            },
-          ],
-        },
-      });
-    const result = await appTester(App.creates.compare_viewports.operation.perform, {
-      authData,
-      inputData: { url: 'https://example.com', profiles: ['desktop', 'pixel_8'] },
-    });
-    expect(result).toMatchObject({ id: 'cmp_1', status: 'completed', profilesCompared: 2 });
-    expect(result.results[0]).toMatchObject({ profile: 'desktop', viewportWidth: 1920 });
-    expect(result.results[0]).not.toHaveProperty('imageBase64');
-  });
-});
-
 describe('Find Capture', () => {
   test('returns an empty list for an unknown id', async () => {
     api().get('/api/v1/captures/cap_none').reply(404, { error: { code: 'NOT_FOUND', message: 'x' } });
@@ -662,7 +659,9 @@ describe('triggers', () => {
   test('New Completed Capture does not offer fields that the capture list never fills', () => {
     const { sample, outputFields } = App.triggers.completed_capture.operation;
     const offered = outputFields.map((field) => field.key);
-    for (const key of ['markdown', 'text', 'diagnosticsSummary']) {
+    for (const key of [
+      'markdown', 'text', 'metadata', 'elements', 'json', 'audit', 'accessibility', 'diagnosticsSummary',
+    ]) {
       expect(offered).not.toContain(key);
       expect(sample[key]).toBeNull();
     }

@@ -1,5 +1,21 @@
 # Changelog
 
+## 4.0.0 (2026-12-31)
+
+Breaking:
+
+- Removed audits and comparisons as separate jobs, because the API no longer has `/api/v1/audits` and
+  `/api/v1/comparisons`: `audit()`, `submit_audit()`, `get_audit()`, `list_audits()`,
+  `delete_audit()`, `compare()`, `submit_comparison()`, `get_comparison()`, `list_comparisons()` and
+  `delete_comparison()`.
+- Webhooks: the `audit.*` and `comparison.*` events are gone.
+
+What to use instead:
+
+- Audit: add `audit` to `formats` of a capture or flow (+1 credit). The report is in
+  `extractedJson.audit`, and it expires with the capture.
+- Comparison: make one capture per device, or a flow with several `deviceProfiles`.
+
 ## 3.6.0 (2026-12-30)
 
 New:

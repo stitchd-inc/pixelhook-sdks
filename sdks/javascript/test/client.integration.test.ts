@@ -108,27 +108,12 @@ describe("wire-level behaviour against a local Pixelhook emulator", () => {
     await expect(
       client.listRuns({ projectId: "p", status: "ok", limit: 10, offset: 20 }),
     ).resolves.toMatchObject({ runs: [], total: 0, limit: 10, offset: 20 });
-    await expect(client.audit({ url: "https://a.com" })).resolves.toMatchObject({
-      id: "aud_1",
-      status: "completed",
-      scores: { performance: 90 },
-    });
-    const cmp = await client.compare({ url: "https://a.com" });
-    expect(cmp.results.map((r) => [r.profile, r.contentParityPct, r.latencyDeltaMs])).toEqual([
-      ["desktop", 100, 0],
-      ["iphone_15_pro", 100, 100],
-    ]);
     await expect(client.capabilities()).resolves.toMatchObject({ formats: ["png", "pdf"] });
 
     const bodyOf = (method: string, path: string) =>
       api.requests.find((r) => r.method === method && r.path === path)?.body;
     expect(bodyOf("POST", "/api/v1/captures/translate")).toEqual({ instruction: "dark mode" });
     expect(bodyOf("POST", "/api/v1/render/sign")).toEqual({ url: "https://a.com" });
-    expect(bodyOf("POST", "/api/v1/audits")).toEqual({ url: "https://a.com" });
-    expect(bodyOf("POST", "/api/v1/comparisons")).toEqual({
-      url: "https://a.com",
-      profiles: ["desktop", "iphone_15_pro"],
-    });
     expect(api.requests.find((r) => r.path === "/api/v1/runs")?.query).toEqual({
       projectId: "p",
       status: "ok",
@@ -151,10 +136,6 @@ describe("wire-level behaviour against a local Pixelhook emulator", () => {
       "GET /api/v1/flows/flow_1/runs",
       "DELETE /api/v1/flows/flow_1",
       "GET /api/v1/runs?projectId=p&status=ok&limit=10&offset=20",
-      "POST /api/v1/audits",
-      "GET /api/v1/audits/aud_1",
-      "POST /api/v1/comparisons",
-      "GET /api/v1/comparisons/cmp_1",
       "GET /api/v1/capabilities",
     ]);
     for (const r of api.requests) {
@@ -308,15 +289,15 @@ describe("retries over the wire", () => {
 
   it("retries a job submission after a connection reset with the same Idempotency-Key", async () => {
     let calls = 0;
-    api.on("POST", "/api/v1/audits", (_r, res) => {
+    api.on("POST", "/api/v1/captures", (_r, res) => {
       calls += 1;
       if (calls === 1) return res.socket?.destroy();
-      sendJson(res, 202, { id: "aud_1", status: "queued", statusUrl: "/api/v1/audits/aud_1" });
+      sendJson(res, 202, { id: "cap_1", status: "queued", statusUrl: "/api/v1/captures/cap_1" });
     });
-    await expect(retrying().submitAudit({ url: "https://example.com" })).resolves.toMatchObject({
-      id: "aud_1",
+    await expect(retrying().submitCapture({ url: "https://example.com" })).resolves.toMatchObject({
+      id: "cap_1",
     });
-    const sent = api.requests.filter((r) => r.path === "/api/v1/audits");
+    const sent = api.requests.filter((r) => r.path === "/api/v1/captures");
     expect(sent).toHaveLength(2);
     expect(sent[0].headers["idempotency-key"]).toBeTruthy();
     expect(sent[1].headers["idempotency-key"]).toBe(sent[0].headers["idempotency-key"]);
@@ -407,25 +388,25 @@ describe("redirects", () => {
 
   it("does not send a request body on to another origin", async () => {
     seen.length = 0;
-    api.on("POST", "/api/v1/audits", (_r, res) => {
+    api.on("POST", "/api/v1/captures", (_r, res) => {
       res.writeHead(307, { Location: `${otherBase}/collect` });
       res.end();
     });
     await expect(
-      client.submitAudit({ url: "https://a.com", webhookSecret: "whsec" }),
+      client.submitCapture({ url: "https://a.com", webhookSecret: "whsec" }),
     ).rejects.toMatchObject({ status: 307 });
     expect(seen).toEqual([]);
   });
 
   it("follows a same-origin 308 with the body and the API key", async () => {
-    api.on("POST", "/api/v1/comparisons", (_r, res) => {
-      res.writeHead(308, { Location: "/api/v1/captures" });
+    api.on("POST", "/api/v1/captures/batch", (_r, res) => {
+      res.writeHead(308, { Location: "/api/v1/render/sign" });
       res.end();
     });
-    await client.submitComparison({ url: "https://a.com" });
+    await client.captureBatch({ urls: ["https://a.com"] });
     const last = api.requests.at(-1);
-    expect(last).toMatchObject({ method: "POST", path: "/api/v1/captures" });
-    expect(last?.body).toMatchObject({ url: "https://a.com" });
+    expect(last).toMatchObject({ method: "POST", path: "/api/v1/render/sign" });
+    expect(last?.body).toMatchObject({ urls: ["https://a.com"] });
   });
 });
 

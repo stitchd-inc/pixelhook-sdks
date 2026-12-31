@@ -11,10 +11,6 @@ import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 import { handlers } from './actions';
 import { captureFields, captureOperations } from './descriptions/CaptureDescription';
 import {
-	auditFields,
-	auditOperations,
-	comparisonFields,
-	comparisonOperations,
 	flowFields,
 	flowOperations,
 	instructionFields,
@@ -52,9 +48,7 @@ export class Pixelhook implements INodeType {
 				type: 'options',
 				noDataExpression: true,
 				options: [
-					{ name: 'Audit', value: 'audit' },
 					{ name: 'Capture', value: 'capture' },
-					{ name: 'Comparison', value: 'comparison' },
 					{ name: 'Flow', value: 'flow' },
 					{ name: 'Instruction', value: 'instruction' },
 					{ name: 'Markdown', value: 'markdown' },
@@ -67,10 +61,6 @@ export class Pixelhook implements INodeType {
 			...markdownFields,
 			...flowOperations,
 			...flowFields,
-			...comparisonOperations,
-			...comparisonFields,
-			...auditOperations,
-			...auditFields,
 			...instructionOperations,
 			...instructionFields,
 		],

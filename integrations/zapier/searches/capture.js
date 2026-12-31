@@ -5,6 +5,7 @@ const {
   handleErrors,
   flattenCapture,
   captureOutputFields,
+  formatOutputFields,
   captureSample,
 } = require('../lib/common');
 
@@ -28,7 +29,7 @@ module.exports = {
   display: {
     label: 'Find Capture',
     description:
-      'Finds a capture by its ID and returns its status, page title, Markdown, text and errors.',
+      'Finds a capture by its ID and returns its status, page title, format results (such as Markdown, metadata and audit scores) and errors.',
   },
   operation: {
     perform,
@@ -43,6 +44,6 @@ module.exports = {
       },
     ],
     sample: captureSample,
-    outputFields: captureOutputFields,
+    outputFields: [...captureOutputFields, ...formatOutputFields],
   },
 };

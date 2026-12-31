@@ -96,6 +96,12 @@ export const captureFields: INodeProperties[] = [
 				value: 'accessibility',
 				description: 'WCAG 2.2 A and AA problems of the page, by impact. Adds 1 credit.',
 			},
+			{
+				name: 'Audit',
+				value: 'audit',
+				description:
+					'Performance, accessibility, SEO and security scores and findings. Adds 1 credit.',
+			},
 			{ name: 'AVIF', value: 'avif' },
 			{
 				name: 'Elements',

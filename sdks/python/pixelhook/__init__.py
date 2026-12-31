@@ -18,7 +18,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 from typing import Any, Callable, NamedTuple
 
-__version__ = "3.6.0"
+__version__ = "4.0.0"
 _CLIENT_ID = f"pixelhook-python/{__version__}"
 _DEFAULT_BASE_URL = "https://pixelhook.dev"
 
@@ -678,7 +678,7 @@ class PixelhookClient:
     that keeps arriving slowly can take longer. ``max_retries`` (default 2, ``0``
     disables) retries failed requests: GET and DELETE on network errors, timeouts and HTTP 408,
     429, 500, 502, 503 and 504. When a repeated DELETE finds nothing to delete, the first attempt
-    did it, so the call succeeds. Job submissions (captures, batches, audits, comparisons, flow
+    did it, so the call succeeds. Job submissions (captures, batches, flow
     runs) send an ``Idempotency-Key`` header (a new UUID per call, reused on its retries, or your
     own ``idempotency_key``), so they are retried like GET, and on 409
     ``IDEMPOTENCY_KEY_IN_USE``, without creating a second job. Other POST, PATCH and PUT requests
@@ -1523,9 +1523,8 @@ class PixelhookClient:
         ``videoDurationMs``, ``scrollVideo``, ...); ``None`` clears one.
         ``goal`` (at most 500 characters) says in plain language what the whole flow is for:
         self-healing reads it when a step's selector stops matching. The managed proxy
-        (``proxyMode: "always"``) needs the Pro plan and is not available for ``audit`` and
-        ``comparison`` flows; ``locale``, ``timezone`` and ``geolocation`` replace the proxy
-        country's defaults. An interactive flow
+        (``proxyMode: "always"``) needs the Pro plan; ``locale``, ``timezone`` and ``geolocation``
+        replace the proxy country's defaults. An interactive flow
         captures its formats from the final page, and its ``video`` records the whole run, billed
         by its recorded length: it refuses ``videoDurationMs`` and ``scrollVideo`` with
         ``400 VALIDATION_ERROR``.
@@ -1664,159 +1663,6 @@ class PixelhookClient:
             if value is not None and value != "":
                 params[key] = value
         return self._request(f"/api/v1/runs?{urllib.parse.urlencode(params)}", "GET")
-
-    # --- Audits & Comparisons ---
-
-    @staticmethod
-    def _delivery(
-        project_id: str | None, webhook_url: str | None, webhook_secret: str | None
-    ) -> dict[str, Any]:
-        fields = {
-            "projectId": project_id,
-            "webhookUrl": webhook_url,
-            "webhookSecret": webhook_secret,
-        }
-        return {k: v for k, v in fields.items() if v is not None}
-
-    def submit_audit(
-        self,
-        url: str,
-        *,
-        project_id: str | None = None,
-        webhook_url: str | None = None,
-        webhook_secret: str | None = None,
-        idempotency_key: str | None = None,
-    ) -> dict[str, Any]:
-        """Submit a website audit job; returns the 202 body."""
-        payload = {"url": url, **self._delivery(project_id, webhook_url, webhook_secret)}
-        return self._submit_job("/api/v1/audits", payload, idempotency_key)
-
-    def get_audit(self, audit_id: str) -> dict[str, Any]:
-        """``{"audit": ...}``: the job status while queued or running, then the stored report.
-        A zero-retention audit (``zeroRetention: True``) has no stored report: only the job
-        status."""
-        return self._request(f"/api/v1/audits/{_quote(audit_id)}", "GET")
-
-    def list_audits(self, project_id: str | None = None) -> dict[str, Any]:
-        """Stored audits of a project, newest first (at most 100): ``{"audits": [...]}``.
-        ``project_id`` defaults to the API key's project."""
-        qs = f"?{urllib.parse.urlencode({'projectId': project_id})}" if project_id else ""
-        return self._request(f"/api/v1/audits{qs}", "GET")
-
-    def delete_audit(self, audit_id: str) -> dict[str, Any]:
-        """``{"ok": True, "deletedAuditId"}``."""
-        return self._request(
-            f"/api/v1/audits/{_quote(audit_id)}",
-            "DELETE",
-            gone={"ok": True, "deletedAuditId": audit_id},
-        )
-
-    def audit(
-        self,
-        url: str,
-        *,
-        project_id: str | None = None,
-        webhook_url: str | None = None,
-        webhook_secret: str | None = None,
-        wait_timeout: float = _DEFAULT_WAIT_TIMEOUT,
-        poll_interval: float = 1.0,
-        idempotency_key: str | None = None,
-    ) -> dict[str, Any]:
-        """Run a website audit and wait for the report. A failed audit raises
-        ``PixelhookError``.
-
-        When the organization, project or API key requires zero retention, ``webhook_url`` is
-        required and receives the report. The result here then has ``zeroRetention: True`` and no
-        ``scores`` or ``findings``."""
-        accepted = self.submit_audit(
-            url,
-            project_id=project_id,
-            webhook_url=webhook_url,
-            webhook_secret=webhook_secret,
-            idempotency_key=idempotency_key,
-        )
-        body = self._wait_for(
-            f"/api/v1/audits/{_quote(accepted['id'])}", "audit", wait_timeout, poll_interval
-        )
-        report = body["audit"]
-        if report.get("status") != "completed":
-            raise self._job_error(report, "AUDIT_FAILED", "Audit failed")
-        return report
-
-    def submit_comparison(
-        self,
-        url: str,
-        *,
-        profiles: list[str] | None = None,
-        project_id: str | None = None,
-        webhook_url: str | None = None,
-        webhook_secret: str | None = None,
-        idempotency_key: str | None = None,
-    ) -> dict[str, Any]:
-        """Submit a viewport comparison job; returns the 202 body."""
-        payload = {
-            "url": url,
-            "profiles": profiles or ["desktop", "iphone_15_pro"],
-            **self._delivery(project_id, webhook_url, webhook_secret),
-        }
-        return self._submit_job("/api/v1/comparisons", payload, idempotency_key)
-
-    def get_comparison(self, comparison_id: str) -> dict[str, Any]:
-        """``{"comparison": ...}``: the job status while queued or running, then the results."""
-        return self._request(f"/api/v1/comparisons/{_quote(comparison_id)}", "GET")
-
-    def compare(
-        self,
-        url: str,
-        *,
-        profiles: list[str] | None = None,
-        project_id: str | None = None,
-        webhook_url: str | None = None,
-        webhook_secret: str | None = None,
-        wait_timeout: float = _DEFAULT_WAIT_TIMEOUT,
-        poll_interval: float = 1.0,
-        idempotency_key: str | None = None,
-    ) -> dict[str, Any]:
-        """Compare a URL across 2-4 device profiles and wait for the results. Zero-retention
-        comparisons store nothing: use :meth:`submit_comparison` with ``webhook_url``."""
-        accepted = self.submit_comparison(
-            url,
-            profiles=profiles,
-            project_id=project_id,
-            webhook_url=webhook_url,
-            webhook_secret=webhook_secret,
-            idempotency_key=idempotency_key,
-        )
-        body = self._wait_for(
-            f"/api/v1/comparisons/{_quote(accepted['id'])}",
-            "comparison",
-            wait_timeout,
-            poll_interval,
-        )
-        if body.get("result"):
-            return body["result"]
-        comparison = body["comparison"]
-        if comparison.get("status") != "completed" or "results" not in comparison:
-            raise self._job_error(
-                comparison,
-                "COMPARISON_FAILED",
-                "Comparison did not return results (zero-retention results go to webhook_url)",
-            )
-        return comparison
-
-    def list_comparisons(self, project_id: str | None = None) -> dict[str, Any]:
-        """Stored comparisons of a project, newest first (at most 100):
-        ``{"comparisons": [...]}``. ``project_id`` defaults to the API key's project."""
-        qs = f"?{urllib.parse.urlencode({'projectId': project_id})}" if project_id else ""
-        return self._request(f"/api/v1/comparisons{qs}", "GET")
-
-    def delete_comparison(self, comparison_id: str) -> dict[str, Any]:
-        """``{"ok": True, "deletedComparisonId"}``."""
-        return self._request(
-            f"/api/v1/comparisons/{_quote(comparison_id)}",
-            "DELETE",
-            gone={"ok": True, "deletedComparisonId": comparison_id},
-        )
 
     # --- Visual Reviews ---
 

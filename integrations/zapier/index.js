@@ -10,7 +10,6 @@ const { addHeaders, handleErrors } = require('./lib/common');
 const capture = require('./creates/capture');
 const extractMarkdown = require('./creates/extract_markdown');
 const runFlow = require('./creates/run_flow');
-const compareViewports = require('./creates/compare_viewports');
 const findCapture = require('./searches/capture');
 const completedCapture = require('./triggers/completed_capture');
 const flowRun = require('./triggers/flow_run');
@@ -30,6 +29,6 @@ module.exports = {
   afterResponse: [handleErrors],
   hydrators,
   triggers: byKey(completedCapture, flowRun, flowAlert, listFlows, listCaptures),
-  creates: byKey(capture, extractMarkdown, runFlow, compareViewports),
+  creates: byKey(capture, extractMarkdown, runFlow),
   searches: byKey(findCapture),
 };

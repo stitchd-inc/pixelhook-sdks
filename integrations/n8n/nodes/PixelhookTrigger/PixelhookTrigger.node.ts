@@ -9,15 +9,7 @@ import type {
 import { NodeConnectionTypes } from 'n8n-workflow';
 import { EVENT_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, verifySignature } from './signature';
 
-export const PIXELHOOK_EVENTS = [
-	'audit.completed',
-	'audit.failed',
-	'batch.completed',
-	'capture.completed',
-	'capture.failed',
-	'comparison.completed',
-	'comparison.failed',
-];
+export const PIXELHOOK_EVENTS = ['batch.completed', 'capture.completed', 'capture.failed'];
 
 function firstHeader(value: string | string[] | undefined): string | undefined {
 	return Array.isArray(value) ? value[0] : value;
@@ -31,8 +23,7 @@ export class PixelhookTrigger implements INodeType {
 		group: ['trigger'],
 		version: [1],
 		subtitle: '={{($parameter["events"] || []).join(", ") || "All events"}}',
-		description:
-			'Starts the workflow when Pixelhook sends a job webhook (capture, audit, comparison or batch)',
+		description: 'Starts the workflow when Pixelhook sends a job webhook (capture or batch)',
 		defaults: {
 			name: 'Pixelhook Trigger',
 		},
@@ -49,7 +40,7 @@ export class PixelhookTrigger implements INodeType {
 		properties: [
 			{
 				displayName:
-					'Pixelhook has no API to register webhooks. Copy the webhook URL above and pass it as "webhookUrl", with the same secret as "webhookSecret", on each capture, audit, comparison or batch request.',
+					'Pixelhook has no API to register webhooks. Copy the webhook URL above and pass it as "webhookUrl", with the same secret as "webhookSecret", on each capture or batch request.',
 				name: 'setupNotice',
 				type: 'notice',
 				default: '',

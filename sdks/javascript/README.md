@@ -50,27 +50,11 @@ Pass `webhookUrl` (and `webhookSecret`) to have the full result, with base64 `ou
 you when the job finishes. Zero-retention captures are never stored, so they need `webhookUrl` or
 `byosUploadUrl`: use `submitCapture()` for them, because there is nothing to poll for.
 
-Audits, comparisons and flow runs work the same way: `audit()`, `compare()` and `runFlow()` wait
-for the result; `submitAudit()`, `submitComparison()` and `startFlowRun()` return at once, and
-`getAudit()`, `getComparison()` and `getFlowRun()` read the status.
+Flow runs work the same way: `runFlow()` waits for the result; `startFlowRun()` returns at once, and
+`getFlowRun()` reads the status.
 
-`audit()` and `compare()` take one options object and optional wait options:
-
-```ts
-// audit({ url, projectId?, webhookUrl?, webhookSecret? }, wait?)
-const report = await client.audit({ url: "https://example.com" }, { timeoutMs: 120_000 });
-
-// compare({ url, profiles?, projectId?, webhookUrl?, webhookSecret? }, wait?)
-// profiles: 2-4 device profile ids, default ["desktop", "iphone_15_pro"]
-const cmp = await client.compare({ url: "https://example.com", profiles: ["desktop", "pixel_8"] });
-```
-
-`submitAudit()` and `submitComparison()` take the same options object, with `SubmitOptions`
-(`idempotencyKey`) in place of the wait options.
-
-When the organization, project or API key requires zero retention, an audit needs `webhookUrl`
-(otherwise `400 ZERO_RETENTION_DELIVERY_REQUIRED`). The report goes there and is not stored:
-`audit()` then returns `zeroRetention: true` without `scores` and `findings`.
+To audit a page (performance, accessibility, SEO and security scores and findings, +1 credit), add
+`audit` to `formats`: the report is in `extractedJson.audit`.
 
 To embed a screenshot in a page (`<img src>`), use a signed render URL: `createSignedRenderUrl()`
 signs it locally with a project render signing key (no network request), `signRenderUrl()` asks
@@ -107,11 +91,11 @@ try {
 Failed requests are retried up to `maxRetries` times (default `2`; `0` disables retries). A capture
 is never submitted (and charged) twice:
 
-| Request                                                                                                                                        | Retried on                                                                                                                                 |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET`, `DELETE`                                                                                                                                | network errors, timeouts, HTTP 408, 429, 500, 502, 503, 504                                                                                |
-| Job submissions (`submitCapture`, `capture`, `captureBatch`, `submitAudit`, `audit`, `submitComparison`, `compare`, `startFlowRun`, `runFlow`) | the same as `GET`, plus HTTP 409 `IDEMPOTENCY_KEY_IN_USE` (they send an `Idempotency-Key`)                                                 |
-| Other `POST`, `PATCH`, `PUT`                                                                                                                   | HTTP 429, HTTP 503 with `Retry-After`, and connection failures before the request was sent (`ECONNREFUSED`, `ENOTFOUND`, `EAI_AGAIN`) only |
+| Request                                                                                 | Retried on                                                                                                                                 |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET`, `DELETE`                                                                         | network errors, timeouts, HTTP 408, 429, 500, 502, 503, 504                                                                                |
+| Job submissions (`submitCapture`, `capture`, `captureBatch`, `startFlowRun`, `runFlow`) | the same as `GET`, plus HTTP 409 `IDEMPOTENCY_KEY_IN_USE` (they send an `Idempotency-Key`)                                                 |
+| Other `POST`, `PATCH`, `PUT`                                                            | HTTP 429, HTTP 503 with `Retry-After`, and connection failures before the request was sent (`ECONNREFUSED`, `ENOTFOUND`, `EAI_AGAIN`) only |
 
 Job submissions send an `Idempotency-Key` header: a new UUID for every call, reused on that call's
 retries. The API stores the first response for 24 hours and returns it (with
@@ -128,7 +112,7 @@ The same key with a different request body is rejected with 422 `IDEMPOTENCY_KEY
 `POST` requests are never retried after a connection reset or a timeout, because the server may
 already have processed them. The delay before retry `n` (from 0) is `min(500 ms * 2^n, 8 s)` plus
 up to 250 ms of random jitter. A `Retry-After` header (seconds or an HTTP date) replaces it, capped
-at 60 seconds. The polling helpers (`capture()`, `waitForCapture()`, `audit()`, `compare()`,
+at 60 seconds. The polling helpers (`capture()`, `waitForCapture()`,
 `runFlow()`) use the same retrying `GET`, so a short outage does not abort a wait.
 
 ```ts
@@ -137,7 +121,7 @@ const patient = new PixelhookClient({ apiKey: process.env.PIXELHOOK_API_KEY!, ma
 
 ### Rate limits and queue limits
 
-Each organization runs its plan's number of jobs (captures, audits, comparisons, flow-run pages) at
+Each organization runs its plan's number of jobs (captures, flow-run pages) at
 once, and more can wait in its queue. A submission beyond that returns HTTP 429 `QUEUE_FULL` with
 `Retry-After: 5`. Nothing is queued or charged, so it is safe to retry:
 
@@ -458,8 +442,7 @@ Settings), if it has one.
 `captureOptions` > `goal` says in plain language what the whole flow is for; self-healing reads it.
 `captureOptions` also sets more capture options for every page (waits, failure conditions, request
 blocking, page cleanup, full-page controls, watermark, `locale`, `timezone`, `geolocation`,
-`stealth`, the managed proxy with `proxyMode` and `proxyCountry` (Pro plan and up; not on `audit` or
-`comparison` flows), `videoDurationMs`, `scrollVideo`). `daily` and `weekly` schedules can run at a
+`stealth`, the managed proxy with `proxyMode` and `proxyCountry` (Pro plan and up), `videoDurationMs`, `scrollVideo`). `daily` and `weekly` schedules can run at a
 local time: set `scheduleTimeOfDay` (`"09:30"`) and `scheduleTimezone` (`"America/New_York"`)
 together. An
 interactive flow captures its formats from the final page, and its `video` records the whole run,
@@ -550,10 +533,6 @@ for await (const capture of client.iterateCaptures({ status: ["failed", "blocked
 await client.cancelCapture("cap_123"); // refunds its credits; it ends as failed, CANCELLED
 await client.cancelFlowRun("flow_123", "run_123"); // pages already captured are kept and charged
 
-const { audits } = await client.listAudits("proj_123"); // newest first, at most 100
-const { comparisons } = await client.listComparisons("proj_123");
-await client.deleteAudit(audits[0].id);
-await client.deleteComparison(comparisons[0].id);
 await client.deleteCapture("cap_123"); // also deletes its stored artifacts
 
 // Project webhook signing secret. These two need a signed-in project admin's session token
@@ -616,8 +595,7 @@ The lower-level `verifyWebhookSignature(rawBody, signature, timestamp, secret, o
 
 ### Webhook payloads
 
-Events: `capture.completed`, `capture.failed`, `audit.completed`, `audit.failed`,
-`comparison.completed`, `comparison.failed` and `batch.completed`. A blocked capture is sent as
+Events: `capture.completed`, `capture.failed` and `batch.completed`. A blocked capture is sent as
 `capture.failed` with `status: "blocked"`. A capture body is the full capture result plus `event`
 and `jobId` (the same value as `id`, `cap_...`). Binary outputs (`image`, `pdf`, `video`, `mhtml`)
 are objects `{ mime, base64, bytes }` (`video` adds `durationMs`, the recording's length); `html`,

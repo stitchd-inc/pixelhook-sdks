@@ -3,10 +3,13 @@
 const { apiUrl, flattenCapture, captureOutputFields, captureSample } = require('../lib/common');
 
 /**
- * The capture list has no Markdown, text or diagnostics, and reading every capture would not fit in
- * Zapier's time limit. The keys stay in the output (always null) for Zaps that already map them.
+ * The capture list has no format results (Markdown, metadata, audit, ...) or diagnostics, and reading
+ * every capture would not fit in Zapier's time limit. The keys stay in the output (always null) for
+ * Zaps that already map them.
  */
-const DETAIL_KEYS = ['markdown', 'text', 'diagnosticsSummary'];
+const DETAIL_KEYS = [
+  'markdown', 'text', 'metadata', 'elements', 'json', 'audit', 'accessibility', 'diagnosticsSummary',
+];
 
 /** List rows have no `hasArtifact`: `artifactMime` is the type of the stored file, if any. */
 const hasArtifact = (row) => Boolean(row.artifactMime) && !row.zeroRetention && !row.expired;

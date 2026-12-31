@@ -204,8 +204,6 @@ describe("GET / DELETE retry rules", () => {
   it.each<[string, (c: PixelhookClient) => Promise<unknown>]>([
     ["deletedCaptureId", (c) => c.deleteCapture("x 1")],
     ["deletedFlowId", (c) => c.deleteFlow("x 1")],
-    ["deletedAuditId", (c) => c.deleteAudit("x 1")],
-    ["deletedComparisonId", (c) => c.deleteComparison("x 1")],
     ["deletedPresetId", (c) => c.deletePreset("x 1")],
   ])("a DELETE whose first response was lost succeeds (%s)", async (key, call) => {
     fetchMock.mockRejectedValueOnce(fetchFailed("ECONNRESET")).mockResolvedValueOnce(gone());
@@ -494,13 +492,13 @@ describe("job submissions send an Idempotency-Key and retry safely", () => {
     let calls = 0;
     fetchMock.mockImplementation((_url, init) => {
       calls += 1;
-      if (calls > 1) return Promise.resolve(jsonResponse({ id: "aud_1" }, 202));
+      if (calls > 1) return Promise.resolve(jsonResponse({ id: "cap_1" }, 202));
       return new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
       });
     });
     const c = new PixelhookClient({ apiKey: API_KEY, timeoutMs: 20, maxRetries: 1 });
-    await expect(c.submitAudit({ url: "https://a.com" })).resolves.toMatchObject({ id: "aud_1" });
+    await expect(c.submitCapture({ url: "https://a.com" })).resolves.toMatchObject({ id: "cap_1" });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(keyOf(1)).toBe(keyOf(0));
   });
@@ -512,11 +510,9 @@ describe("job submissions send an Idempotency-Key and retry safely", () => {
           "Retry-After": "1",
         }),
       )
-      .mockResolvedValueOnce(jsonResponse({ id: "cmp_1" }, 202, { "Idempotent-Replayed": "true" }));
-    await expect(
-      settle(client().submitComparison({ url: "https://a.com" })),
-    ).resolves.toMatchObject({
-      id: "cmp_1",
+      .mockResolvedValueOnce(jsonResponse({ id: "cap_1" }, 202, { "Idempotent-Replayed": "true" }));
+    await expect(settle(client().submitCapture({ url: "https://a.com" }))).resolves.toMatchObject({
+      id: "cap_1",
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
