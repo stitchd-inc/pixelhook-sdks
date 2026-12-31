@@ -42,7 +42,7 @@ Connect any MCP-compatible client (Claude Code, Claude Desktop, Cursor, Windsurf
 | `pixelhook_extract_markdown`    | Render JS-heavy pages and return clean LLM-ready Markdown + metadata.                                                                                                                                           |
 | `pixelhook_inspect_elements`    | Return visible interactive DOM elements with stable IDs, bounding boxes, roles and labels (data only, no image; use `pixelhook_capture` with `["png", "elements"]` for a screenshot with the same coordinates). |
 | `pixelhook_translate_nl`        | Convert a plain-English request into a validated Pixelhook capture config + credit estimate.                                                                                                                    |
-| `pixelhook_estimate_cost`       | Preview exact credit cost before running a capture.                                                                                                                                                             |
+| `pixelhook_estimate_cost`       | Preview the most a capture can cost before running it.                                                                                                                                                            |
 | `pixelhook_list_flows`          | List saved Capture Flows in the current project.                                                                                                                                                                |
 | `pixelhook_create_flow`         | Create a reusable or scheduled Capture Flow (supports plain-text `instruction` steps).                                                                                                                          |
 | `pixelhook_update_flow`         | Update a flow's steps, formats, schedule, alerts, or capture options.                                                                                                                                           |
@@ -59,7 +59,7 @@ Connect any MCP-compatible client (Claude Code, Claude Desktop, Cursor, Windsurf
 | `pixelhook_start_visual_check`  | Check your own UI changes before you push them. Returns a command that uploads your Storybook build.                                                                                                            |
 | `pixelhook_get_visual_check`    | Get the stories that a visual check found new, changed, removed or failed, and new accessibility problems.                                                                                                      |
 
-Capture, extract, inspect and run-flow tools are asynchronous: they return an `id` and `status: "queued"` at once. Call `pixelhook_get_capture` (or `pixelhook_get_flow_run`) with that id until `status` is `completed`, `failed` or `blocked` (`blocked`: a bot challenge or access block; 0 credits, do not retry in a tight loop).
+Capture, extract, inspect and run-flow tools are asynchronous: they return an `id` and `status: "queued"` at once. Call `pixelhook_get_capture` (or `pixelhook_get_flow_run`) with that id until `status` is `completed`, `failed` or `blocked`. A `blocked` capture met a bot challenge or access block (0 credits, do not retry in a tight loop). A `blocked` flow run was stopped by the organization's credits, caps or policies.
 
 Visual Reviews compare the Storybook of a pull request with the approved version. To fix what a reviewer rejected, call `pixelhook_get_visual_review` with the `pullRequest` number. To see what your own changes look like before you push, call `pixelhook_start_visual_check`, run the upload command it returns, then call `pixelhook_get_visual_check` until `status` is no longer `queued` or `rendering`. By default, a check uses the devices and modes (such as a dark theme) of the build it is compared with. `unstable: true` on a change means that two screenshots of the same build differ, so your code may not be the reason. Don't skip stories, ignore areas or drop modes to hide a difference: that needs an approval too. You can't approve changes: a person does that. Setup and options: `https://pixelhook.dev/docs/visual-reviews`.
 
@@ -94,7 +94,7 @@ curl -sS https://pixelhook.dev/api/v1/captures/cap_123 -H "Authorization: Bearer
 curl -sS https://pixelhook.dev/api/v1/captures/cap_123/artifact -H "Authorization: Bearer $PIXELHOOK_API_KEY" -o shot.png
 ```
 
-Or pass `"webhookUrl"` to have the full result (with base64 outputs) POSTed to you when it finishes. Batches and flow runs work the same way.
+Or pass `"webhookUrl"` to have the full result (with base64 outputs) POSTed to you when it finishes. Batches work the same way. Flow runs take no `webhookUrl`: poll the run, or use alerts.
 
 `finalUrl` is the URL the page ended on after redirects. To list past captures, call `GET /api/v1/captures` (newest first; add `status=completed`, `status=failed` or `status=blocked` to filter, and pass `nextCursor` back as `cursor` for the next page). Request at most one image format per capture: two or more return `400 VALIDATION_ERROR`, and so does sending both `url` and `html`.
 
@@ -117,9 +117,9 @@ curl -sS -X POST https://pixelhook.dev/api/v1/captures \
 
 ### 3. Privacy: Zero-Retention & PII Redaction
 
-- Set `"zeroRetention": true` to avoid persisting URLs, payloads, or captured artifacts in Pixelhook storage. Nothing is stored, so also set `"webhookUrl"` or `"byosUploadUrl"` to receive the result (otherwise the request fails with `400 ZERO_RETENTION_DELIVERY_REQUIRED`).
+- Set `"zeroRetention": true` to avoid persisting URLs, payloads, or captured artifacts in Pixelhook storage. Only a record without them is kept, so also set `"webhookUrl"` or `"byosUploadUrl"` to receive the result (otherwise the request fails with `400 ZERO_RETENTION_DELIVERY_REQUIRED`).
 - Set `"redaction": { "emails": true, "phones": true, "creditCards": true, "tokens": true, "maskSelectors": [".ssn"] }` to redact sensitive data across screenshots, PDFs, HTML/Markdown, and metadata before output. Paid plans (Starter and up); Free gets `403 PLAN_UPGRADE_REQUIRED`.
-- Set `"byosUploadUrl": "<presigned S3/R2/GCS PUT URL>"` to stream artifacts straight to your own bucket.
+- Set `"byosUploadUrl": "<presigned S3/R2/GCS PUT URL>"` to upload one file per capture straight to your own bucket (Pro and up).
 
 ### 4. Interactive Capture Flows with Plain-Text Steps
 
@@ -148,7 +148,7 @@ Then run it anytime with `POST /api/v1/flows/:flowId/run` (or `pixelhook_run_flo
 - **Write steps for the page you target**: a `click` instruction fails when no visible element on the page matches its text. Then the run ends `failed` with `FLOW_STEP_FAILED` and `stepErrors` names the step.
 - **Billing for a failed step**: when a step fails, Pixelhook still captures the page as it is at that moment, so you can see why the step failed. That capture is stored and charged like any other page (1 credit per page in the example above). A run that produces no output (the start URL cannot be loaded, or the page is blocked) costs 0 credits.
 - **Exports come from the final page**: an interactive flow captures its formats after the last step. Add a `"take a screenshot"` instruction (or a `capture` step) to keep a page from partway through. `video` records the whole run and is billed by its recorded length; `captureOptions.videoDurationMs` and `scrollVideo` are refused on interactive flows (`400 VALIDATION_ERROR`). Each step screenshot that is saved costs 1 credit, on top of the page.
-- **Alerts**: add `alertRules` (`downtime`, `content_change`, `visual_change`, `selector_text`, `score_drop`) and send them to `alertEmails` and/or project alert routes by id in `alertRouteIds` (list them with `GET /api/projects/:projectId/integrations`; `[]` sends to no route). Slack and Linear alerts link the run, and change alerts attach before/after/difference screenshots.
+- **Alerts** (Starter and up; Free gets `403 PLAN_UPGRADE_REQUIRED`): add `alertRules` (`downtime`, `content_change`, `visual_change`, `selector_text`, `score_drop`) and send them to `alertEmails` and/or project alert routes by id in `alertRouteIds` (list them with `GET /api/projects/:projectId/integrations`; `[]` sends to no route). Slack and Linear alerts link the run, and change alerts attach before/after/difference screenshots.
 - **Pausing**: `POST /api/v1/flows/:flowId/pause` and `/resume` (or `pixelhook_pause_flow` / `pixelhook_resume_flow`) stop and restart a flow without deleting it. A paused flow has `enabled: false` and its runs answer `409 FLOW_PAUSED`.
 - **Automatic pause**: after 5 failed runs in a row that failed a step or ran out of time (`EXECUTION_TIME_LIMIT_EXCEEDED`), the flow is paused (`pausedBy: "failures"`, `pausedReason` says why). Fix the flow before you resume it: a resume alone does not reset the count, so the next such failure pauses it again. A site that is down does not count.
 
