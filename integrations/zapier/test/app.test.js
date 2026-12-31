@@ -183,6 +183,31 @@ describe('Capture Website', () => {
     expect(result.file).toMatch(/^hydrate\|\|\|.*downloadArtifact.*cap_1\.png.*\|\|\|hydrate$/);
   });
 
+  test('returns the audit report, also from Find Capture', async () => {
+    const audit = {
+      scores: { performance: 90, accessibility: 70, seo: 100, security: 80 },
+      metrics: { loadMs: 812 },
+      findings: [{ category: 'seo', severity: 'low', title: 'Short title', detail: 'x' }],
+    };
+    api()
+      .post('/api/v1/captures', { url: 'https://example.com', formats: ['audit'] })
+      .reply(202, { id: 'cap_1', status: 'queued' });
+    api()
+      .get('/api/v1/captures/cap_1')
+      .twice()
+      .reply(200, { capture: { ...record, hasArtifact: false, extractedJson: { audit } } });
+    const result = await appTester(App.creates.capture.operation.perform, {
+      authData,
+      inputData: { url: 'https://example.com', formats: ['audit'] },
+    });
+    expect(result).toMatchObject({ audit, file: null });
+    const [found] = await appTester(App.searches.find_capture.operation.perform, {
+      authData,
+      inputData: { id: 'cap_1' },
+    });
+    expect(found.audit).toEqual(audit);
+  });
+
   test('sends stealth and managed proxy options and returns the diagnostics summary', async () => {
     api()
       .post('/api/v1/captures', {
@@ -612,7 +637,7 @@ describe('triggers', () => {
   test('New Completed Capture does not offer fields that the capture list never fills', () => {
     const { sample, outputFields } = App.triggers.completed_capture.operation;
     const offered = outputFields.map((field) => field.key);
-    for (const key of ['markdown', 'text', 'diagnosticsSummary']) {
+    for (const key of ['markdown', 'text', 'audit', 'diagnosticsSummary']) {
       expect(offered).not.toContain(key);
       expect(sample[key]).toBeNull();
     }

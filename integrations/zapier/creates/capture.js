@@ -6,12 +6,14 @@ const {
   submitAndWait,
   idempotencyField,
   captureOutputFields,
+  auditOutputFields,
   captureSample,
 } = require('../lib/common');
 
 const FORMATS = [
   'png', 'jpeg', 'webp', 'avif', 'tiff', 'gif', 'pdf', 'video', 'html', 'mhtml',
-  'markdown', 'text', 'metadata', 'elements', 'json', 'accessibility',
+  'markdown', 'text', 'metadata', 'elements', 'json', 'audit',
+  'accessibility',
 ];
 const DEVICE_PROFILES = [
   'desktop', 'desktop_1440p', 'desktop_4k', 'laptop', 'ipad_pro', 'iphone_15_pro', 'pixel_8',
@@ -137,7 +139,7 @@ module.exports = {
         default: 'png',
         choices: FORMATS,
         helpText:
-          'What to produce. At most one image format (png, jpeg, webp, avif, tiff, gif). Most formats add no credits; video and accessibility do.',
+          'What to produce. At most one image format (png, jpeg, webp, avif, tiff, gif). Most formats add no credits; video, audit and accessibility do. `audit` gives performance, accessibility, SEO and security scores with findings.',
       },
       {
         key: 'deviceProfile',
@@ -235,6 +237,7 @@ module.exports = {
     },
     outputFields: [
       ...captureOutputFields,
+      ...auditOutputFields,
       { key: 'file', label: 'File', type: 'file' },
       { key: 'note', label: 'Note' },
     ],

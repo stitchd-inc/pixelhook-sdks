@@ -162,6 +162,8 @@ const flattenCapture = (capture) => {
     httpStatus: capture.httpStatus === undefined ? null : capture.httpStatus,
     markdown: extracted.markdown || null,
     text: extracted.text || null,
+    // The report of the `audit` format: { scores, metrics, findings }.
+    audit: extracted.audit || null,
     creditsCharged: capture.creditsCharged === undefined ? null : capture.creditsCharged,
     durationMs: capture.durationMs === undefined ? null : capture.durationMs,
     hasArtifact: Boolean(capture.hasArtifact),
@@ -194,6 +196,18 @@ const captureOutputFields = [
   { key: 'expiresAt', label: 'Expires At', type: 'datetime' },
 ];
 
+/** The report of the `audit` format (0 to 100 scores). Only a single capture has it, not a list row. */
+const auditOutputFields = [
+  { key: 'audit__scores__performance', label: 'Audit Performance Score', type: 'integer' },
+  { key: 'audit__scores__accessibility', label: 'Audit Accessibility Score', type: 'integer' },
+  { key: 'audit__scores__seo', label: 'Audit SEO Score', type: 'integer' },
+  { key: 'audit__scores__security', label: 'Audit Security Score', type: 'integer' },
+  { key: 'audit__findings[]category', label: 'Audit Finding Category' },
+  { key: 'audit__findings[]severity', label: 'Audit Finding Severity' },
+  { key: 'audit__findings[]title', label: 'Audit Finding Title' },
+  { key: 'audit__findings[]detail', label: 'Audit Finding Detail' },
+];
+
 const captureSample = {
   id: 'cap_01JFX3K9Q2M7ZP4T8V6N5R2W1A',
   status: 'completed',
@@ -203,7 +217,18 @@ const captureSample = {
   httpStatus: 200,
   markdown: '# Example Domain\n\nThis domain is for use in illustrative examples in documents.',
   text: null,
-  creditsCharged: 1,
+  audit: {
+    scores: { performance: 92, accessibility: 88, seo: 75, security: 80 },
+    findings: [
+      {
+        category: 'seo',
+        severity: 'medium',
+        title: 'Missing meta description',
+        detail: 'The page has no meta description.',
+      },
+    ],
+  },
+  creditsCharged: 2,
   durationMs: 2140,
   hasArtifact: true,
   errorCode: null,
@@ -317,6 +342,7 @@ module.exports = {
   idempotencyField,
   flattenCapture,
   captureOutputFields,
+  auditOutputFields,
   captureSample,
   flowIdField,
   requireFlowId,

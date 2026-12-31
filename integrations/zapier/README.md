@@ -24,7 +24,7 @@ Every request sends `Authorization: Bearer <key>` and `X-Pixelhook-Client: pixel
 
 | Action                | What it does                                                                                                                                                                                                                                          |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Capture Website**   | Captures a URL or raw HTML. Options: formats (png, jpeg, webp, avif, tiff, gif, pdf, video, html, mhtml, markdown, text, metadata, elements, json, accessibility), device, full page, wait for selector, block ads and cookie banners, color scheme, stealth (`off`, `auto`, `always`; paid plans), managed residential proxy (Proxy Mode `always` and Proxy Country; Pro plan and up), preset. Returns the record, a `diagnosticsSummary` (what stealth and the proxy did, for example `stealth (auto): used, challenge cleared; proxy (de): 1.2 MB`) and a `file` (the image, or else the PDF) that later steps can upload to Google Drive, S3, email and so on. |
+| **Capture Website**   | Captures a URL or raw HTML. Options: formats (png, jpeg, webp, avif, tiff, gif, pdf, video, html, mhtml, markdown, text, metadata, elements, json, audit, accessibility), device, full page, wait for selector, block ads and cookie banners, color scheme, stealth (`off`, `auto`, `always`; paid plans), managed residential proxy (Proxy Mode `always` and Proxy Country; Pro plan and up), preset. Returns the record, a `diagnosticsSummary` (what stealth and the proxy did, for example `stealth (auto): used, challenge cleared; proxy (de): 1.2 MB`), the `audit` report (scores from 0 to 100 and findings, with the audit format; 1 extra credit) and a `file` (the image, or else the PDF) that later steps can upload to Google Drive, S3, email and so on. |
 | **Extract Markdown**  | Renders a page and returns `markdown`, `title` and `finalUrl`.                                                                                                                                                                                         |
 | **Run Flow**          | Starts a run of a saved Capture Flow (chosen from a dropdown) and returns the run: status, pages captured, credits, errors and capture IDs.                                                                                                             |
 
@@ -73,7 +73,7 @@ preset's, choose the field in **Override Preset**. Without a preset, all values 
 
 | Search           | What it does                                                                                                 |
 | ---------------- | ------------------------------------------------------------------------------------------------------------ |
-| **Find Capture** | Finds a capture by ID. Returns status, title, URLs, Markdown, text, credits, errors and diagnostics summary. |
+| **Find Capture** | Finds a capture by ID. Returns status, title, URLs, Markdown, text, audit report, credits, errors and diagnostics summary. |
 
 ## Triggers
 
@@ -88,7 +88,7 @@ Zapier uses to find new items.
 | List Flows (hidden)       | Fills the flow dropdowns.                                                                               |
 | List Captures (hidden)    | Fills the capture dropdown of Find Capture with the 100 newest captures, without expired ones.          |
 
-The capture list has no Markdown, text or diagnostics, so **New Completed Capture** does not offer
+The capture list has no Markdown, text, audit report or diagnostics, so **New Completed Capture** does not offer
 them (the keys stay in its output, always empty, for Zaps that already map them). Use **Find
 Capture** with the capture ID to get them. `hasArtifact` tells if the capture has a stored file.
 
