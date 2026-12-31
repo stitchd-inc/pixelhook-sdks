@@ -219,6 +219,8 @@ const captureCreate: Handler = async function (i) {
 	);
 	const capture = { ...(result.capture as IDataObject) };
 	if (accepted.estimatedCredits !== undefined) capture.estimatedCredits = accepted.estimatedCredits;
+	// Fields of "Additional Options (JSON)" that the API ignored: only the submission says so.
+	if (accepted.warnings !== undefined) capture.warnings = accepted.warnings;
 	assertCompleted(this, 'Capture', capture, 'capture', i);
 
 	const item: INodeExecutionData = { json: capture };
@@ -323,6 +325,7 @@ const markdownExtract: Handler = async function (i) {
 		finalUrl: capture.finalUrl ?? capture.targetUrl ?? null,
 		creditsCharged: capture.creditsCharged,
 		diagnosticsSummary: (capture.diagnostics as IDataObject | undefined)?.summary ?? null,
+		...(accepted.warnings !== undefined && { warnings: accepted.warnings }),
 	});
 };
 

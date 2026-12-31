@@ -237,6 +237,7 @@ shot = client.capture(
     extract_mode="detailed",  # each match: {"text", "html", "attributes", "bbox"}
 )
 print(shot["diagnostics"]["warnings"])  # e.g. a best_attempt wait that timed out
+print(shot.get("warnings"))  # fields of `config` the API ignored, e.g. a misspelled one
 # metadata adds httpStatus, responseHeaders, openGraph, twitter, icons and fonts.
 meta = shot["extractedJson"]["metadata"]
 print(meta["httpStatus"], meta["openGraph"].get("og:image"), len(meta["fonts"]))

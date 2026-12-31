@@ -1100,6 +1100,19 @@ class AsyncJobTests(ClientTestCase):
     def _accepted(self, job_id: str, path: str) -> None:
         self.opener.queue_json({"id": job_id, "status": "queued", "statusUrl": path}, 202)
 
+    def test_capture_returns_the_warnings_of_the_submission(self) -> None:
+        warnings = ["Unknown field `fullpage` was ignored. Did you mean `fullPage`?"]
+        config = {"url": "https://a.com", "fullpage": True}
+        for status in ("completed", "failed"):
+            self.opener.queue_json({"id": "cap_1", "status": "queued", "warnings": warnings}, 202)
+            self.opener.queue_json({"capture": {"id": "cap_1", "status": status}})
+        record = self.client.capture(config=config, poll_interval=0.001)
+        self.assertEqual(record["warnings"], warnings)
+        with self.assertRaises(PixelhookError) as ctx:
+            self.client.capture(config=config, poll_interval=0.001)
+        self.assertEqual(ctx.exception.code, "CAPTURE_FAILED")
+        self.assertEqual(ctx.exception.body["warnings"], warnings)
+
     def test_capture_polls_until_the_capture_finishes(self) -> None:
         self._accepted("cap_1", "/api/v1/captures/cap_1")
         self.opener.queue_json({"capture": {"id": "cap_1", "status": "queued"}})

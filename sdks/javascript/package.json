@@ -1,6 +1,6 @@
 {
   "name": "@pixelhook/sdk",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Official JavaScript & TypeScript SDK for the Pixelhook Website Capture & Intelligence API",
   "repository": {
     "type": "git",

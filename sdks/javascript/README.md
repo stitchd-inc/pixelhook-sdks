@@ -223,6 +223,7 @@ const shot = await client.capture({
 });
 
 console.log(shot.diagnostics?.warnings); // e.g. a bestAttempt wait that timed out
+console.log(shot.warnings); // options the API ignored, e.g. a misspelled one
 const meta = shot.extractedJson?.metadata;
 console.log(meta?.httpStatus, meta?.openGraph?.["og:image"], meta?.fonts?.length);
 // With extractMode "detailed" each key holds { text, html, attributes, bbox } matches.

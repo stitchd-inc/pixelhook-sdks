@@ -1227,6 +1227,11 @@ export interface CaptureRecord {
   errorCode?: CaptureErrorCode | null;
   errorMessage?: string | null;
   creditsCharged?: number;
+  /**
+   * Request fields the API ignored because it does not know them, with a did-you-mean hint. Only
+   * from {@link PixelhookClient.capture}: the API returns them when a capture is submitted.
+   */
+  warnings?: string[];
   durationMs?: number | null;
   httpStatus?: number | null;
   pageTitle?: string | null;
@@ -1406,7 +1411,7 @@ export interface PixelhookClientConfig {
 }
 
 /** The SDK version, sent as `User-Agent` / `X-Pixelhook-Client: pixelhook-js/<version>`. */
-export const SDK_VERSION = "4.0.0";
+export const SDK_VERSION = "4.1.0";
 
 const CLIENT_ID = `pixelhook-js/${SDK_VERSION}`;
 const DEFAULT_BASE_URL = "https://pixelhook.dev";
@@ -2153,10 +2158,25 @@ export class PixelhookClient {
    * Submit a capture and wait until it finishes. Resolves with the stored capture record;
    * download files with {@link downloadArtifact}. A capture that ran but did not complete rejects
    * with a `PixelhookError` (status 422, `code` = the capture's `errorCode`, `body` = the record).
+   * Request fields that the API ignored are in the record's `warnings`.
    */
   async capture(options: CaptureOptions, wait: WaitOptions = {}): Promise<CaptureRecord> {
-    const accepted = await this.submitCapture(options, wait);
-    return this.waitForCapture(accepted.id, wait);
+    const { id, warnings } = await this.submitCapture(options, wait);
+    const withWarnings = <T extends object>(record: T): T =>
+      warnings?.length ? { ...record, warnings } : record;
+    try {
+      return withWarnings(await this.waitForCapture(id, wait));
+    } catch (err) {
+      // A capture that failed: its record is the error's body.
+      if (
+        !(err instanceof PixelhookError) ||
+        !err.body ||
+        (err.body as { id?: string }).id !== id
+      ) {
+        throw err;
+      }
+      throw new PixelhookError(err.message, err.status, err.code, withWarnings(err.body));
+    }
   }
 
   /** Poll a capture until it finishes; same result and errors as {@link capture}. */

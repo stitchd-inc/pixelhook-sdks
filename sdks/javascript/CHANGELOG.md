@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.1.0 (2026-12-31)
+
+New:
+
+- `capture()` returns the request fields that the API ignored, for example a misspelled option, in
+  `warnings` of the record. When the capture failed, they are in the record of the error (`body`).
+  Before, only `submitCapture()` returned them.
+
 ## 4.0.0 (2026-12-31)
 
 Breaking:

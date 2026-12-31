@@ -77,7 +77,7 @@ To redact text with your own pattern, use `redaction`. With `failOnError`, the c
 
 Fields that you set in the node win over the same keys in the JSON.
 
-The finished capture has a `diagnostics` object: `summary` (one line, for example `stealth (auto): used, challenge cleared; proxy (de): 1.2 MB`), `stealth`, `network`, `warnings` and `challengeDetected`.
+The finished capture has a `diagnostics` object: `summary` (one line, for example `stealth (auto): used, challenge cleared; proxy (de): 1.2 MB`), `stealth`, `network`, `warnings` and `challengeDetected`. If the JSON has a field that Pixelhook does not know, the output also has a `warnings` list that names it.
 
 If a capture ends `failed` or `blocked`, the node stops with an error that contains the Pixelhook error code, for example `PROXY_UNAVAILABLE` or `PROXY_BUDGET_EXCEEDED` for the managed proxy. Failed captures are not charged. If you turn on **Settings** > **On Error** > **Continue**, the node outputs `{ error, code, capture }` instead.
 

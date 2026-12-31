@@ -457,6 +457,25 @@ describe('other operations', () => {
 		});
 	});
 
+	it.each([
+		{
+			resource: 'capture',
+			operation: 'create',
+			source: 'url',
+			waitForCompletion: true,
+			download: false,
+		},
+		{ resource: 'markdown', operation: 'extract' },
+	])('returns the warnings of the submission: $resource', async (params) => {
+		const warnings = ['Unknown field `fullpage` was ignored.'];
+		const options = { additionalOptions: '{"fullpage": true}' };
+		const { items } = await run({ ...params, url: 'https://example.com', timeout: 60, options }, [
+			{ statusCode: 202, body: { id: 'cap_1', status: 'queued', warnings } },
+			{ body: { capture: completedCapture } },
+		]);
+		expect(items[0].json.warnings).toEqual(warnings);
+	});
+
 	it('Markdown > Extract returns the diagnostics summary', async () => {
 		const { items } = await run(
 			{

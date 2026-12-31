@@ -18,7 +18,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 from typing import Any, Callable, NamedTuple
 
-__version__ = "4.0.0"
+__version__ = "4.1.0"
 _CLIENT_ID = f"pixelhook-python/{__version__}"
 _DEFAULT_BASE_URL = "https://pixelhook.dev"
 
@@ -918,13 +918,24 @@ class PixelhookClient:
         Takes the same arguments as :meth:`submit_capture`. Text outputs are in
         ``extractedJson``; download files with :meth:`download_artifact`. A capture that ran but
         failed raises ``PixelhookError`` (status 422, ``code`` = the capture's ``errorCode``,
-        ``body`` = the record). Zero-retention captures are not stored: use
+        ``body`` = the record). Request fields that the API ignored (from ``config``) are in the
+        record's ``warnings``. Zero-retention captures are not stored: use
         :meth:`submit_capture` with ``webhook_url`` or ``byos_upload_url`` for them.
         """
         accepted = self.submit_capture(*args, **kwargs)
-        return self.wait_for_capture(
-            accepted["id"], wait_timeout=wait_timeout, poll_interval=poll_interval
-        )
+        warnings = accepted.get("warnings")
+        try:
+            record = self.wait_for_capture(
+                accepted["id"], wait_timeout=wait_timeout, poll_interval=poll_interval
+            )
+        except PixelhookError as err:
+            # A capture that failed: its record is the error's body.
+            if warnings and isinstance(err.body, dict) and err.body.get("id") == accepted["id"]:
+                err.body["warnings"] = warnings
+            raise
+        if warnings:
+            record["warnings"] = warnings
+        return record
 
     def wait_for_capture(
         self,
