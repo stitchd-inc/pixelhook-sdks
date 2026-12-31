@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 (2026-12-31)
+
+- Capture > Create and Markdown > Extract: when **Additional Options (JSON)** has a field that Pixelhook does not know, for example a misspelled one, the output has `warnings`, which name it. Before, the node dropped them when it waited for the result.
+
 ## 0.5.0 (2026-12-31)
 
 - **Breaking:** the **Audit** and **Comparison** resources are gone, because Pixelhook's API no longer has them. To audit a page, use Capture > Create with the new **Audit** format (1 extra credit): the report is in `extractedJson.audit`. To compare devices, make one capture per device.

@@ -881,6 +881,21 @@ describe("asynchronous jobs", () => {
   const accepted = (id: string, path: string) =>
     jsonResponse({ id, status: "queued", statusUrl: path, estimatedCredits: 1 }, 202);
 
+  it("capture() returns the submission's warnings, also when the capture failed", async () => {
+    const warnings = ["Unknown field `fullpage` was ignored. Did you mean `fullPage`?"];
+    for (const status of ["completed", "failed"]) {
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse({ id: "cap_1", status: "queued", warnings }, 202))
+        .mockResolvedValueOnce(jsonResponse({ capture: { id: "cap_1", status } }));
+    }
+    const record = await client.capture({ url: "https://a.com" }, { intervalMs: 1 });
+    expect(record.warnings).toEqual(warnings);
+    const err = await client.capture({ url: "https://a.com" }, { intervalMs: 1 }).catch((e) => e);
+    expect(err).toBeInstanceOf(PixelhookError);
+    expect(err).toMatchObject({ status: 422, code: "CAPTURE_FAILED" });
+    expect(err.body).toEqual({ id: "cap_1", status: "failed", warnings });
+  });
+
   it("capture() submits, polls until the capture finishes and returns the record", async () => {
     fetchMock
       .mockResolvedValueOnce(accepted("cap_1", "/api/v1/captures/cap_1"))
