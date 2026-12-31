@@ -85,27 +85,6 @@ export async function readmeExamples(apiKey: string, rawBody: string, headers: H
     offset += page.runs.length;
   } while (page.runs.length > 0 && offset < page.total);
 
-  const cmp = await client.compare({
-    url: "https://example.com",
-    profiles: ["desktop", "pixel_8"],
-  });
-  const parity: number = cmp.results[0].contentParityPct;
-  const cmpObject = await client.compare(
-    { url: "https://example.com", profiles: ["desktop", "pixel_8"] },
-    { timeoutMs: 120_000 },
-  );
-  const report = await client.audit({ url: "https://example.com" });
-  const reportWithWait = await client.audit({ url: "https://example.com" }, { timeoutMs: 120_000 });
-  const auditJob = await client.submitAudit(
-    { url: "https://example.com" },
-    { idempotencyKey: "k" },
-  );
-  const cmpJob = await client.submitComparison({
-    url: "https://example.com",
-    webhookUrl: "https://h",
-  });
-  void [cmpObject, report, reportWithWait, auditJob, cmpJob];
-
   const { preset } = await client.createPreset({
     name: "Mobile dark",
     options: {
@@ -161,14 +140,10 @@ export async function readmeExamples(apiKey: string, rawBody: string, headers: H
   const { alerts } = await client.getFlowAlerts(String(alertedFlow.id), { limit: 20 });
   void [deleted, alerts];
   const diffPng: Uint8Array = await client.getRunDiff("flow_1", "run_123");
-  const { audits } = await client.listAudits("proj_123");
-  const { comparisons } = await client.listComparisons("proj_123");
-  const deletedAudit: string = (await client.deleteAudit(audits[0].id)).deletedAuditId;
-  const deletedCmp: string = (await client.deleteComparison(comparisons[0].id)).deletedComparisonId;
   const deletedCapture: string = (await client.deleteCapture("cap_123")).deletedCaptureId;
   const { signingSecret } = await client.getWebhookSigningSecret("proj_123");
   const rotated: string = (await client.rotateWebhookSigningSecret("proj_123")).signingSecret;
-  void [diffPng, deletedAudit, deletedCmp, deletedCapture, signingSecret, rotated];
+  void [diffPng, deletedCapture, signingSecret, rotated];
 
   await client.capture({
     url: "https://example.com",
@@ -318,7 +293,6 @@ export async function readmeExamples(apiKey: string, rawBody: string, headers: H
     currentStatus,
     signedUrl,
     htmlEmbed,
-    parity,
     deleted,
     okExplicit,
     okV2,

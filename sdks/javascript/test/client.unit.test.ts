@@ -10,8 +10,6 @@ import {
   PixelhookError,
   SDK_VERSION,
   type CaptureRenderOptions,
-  type AuditOptions,
-  type CompareOptions,
 } from "../src/index";
 
 const API_KEY = "ph_live_unit";
@@ -308,36 +306,6 @@ describe("endpoint mapping", () => {
       "/api/v1/captures/cap%2F1",
       undefined,
     ],
-    ["listAudits (no project)", (c) => c.listAudits(), "GET", "/api/v1/audits", undefined],
-    [
-      "listAudits (project)",
-      (c) => c.listAudits("proj_1"),
-      "GET",
-      "/api/v1/audits?projectId=proj_1",
-      undefined,
-    ],
-    ["deleteAudit", (c) => c.deleteAudit("aud_1"), "DELETE", "/api/v1/audits/aud_1", undefined],
-    [
-      "listComparisons (project)",
-      (c) => c.listComparisons("proj_1"),
-      "GET",
-      "/api/v1/comparisons?projectId=proj_1",
-      undefined,
-    ],
-    [
-      "listComparisons (no project)",
-      (c) => c.listComparisons(),
-      "GET",
-      "/api/v1/comparisons",
-      undefined,
-    ],
-    [
-      "deleteComparison",
-      (c) => c.deleteComparison("cmp_1"),
-      "DELETE",
-      "/api/v1/comparisons/cmp_1",
-      undefined,
-    ],
     [
       "getWebhookSigningSecret",
       (c) => c.getWebhookSigningSecret("proj_1"),
@@ -412,68 +380,6 @@ describe("endpoint mapping", () => {
           { type: "selector_text", selector: "#price", match: "changed" },
         ],
       },
-    ],
-    [
-      "submitAudit",
-      (c) => c.submitAudit({ url: "https://a.com" }),
-      "POST",
-      "/api/v1/audits",
-      { url: "https://a.com" },
-    ],
-    [
-      "submitAudit (webhook)",
-      (c) =>
-        c.submitAudit({ url: "https://a.com", webhookUrl: "https://h.example/x", projectId: "p" }),
-      "POST",
-      "/api/v1/audits",
-      { url: "https://a.com", webhookUrl: "https://h.example/x", projectId: "p" },
-    ],
-    ["getAudit", (c) => c.getAudit("aud_1"), "GET", "/api/v1/audits/aud_1", undefined],
-    [
-      "getComparison",
-      (c) => c.getComparison("cmp_1"),
-      "GET",
-      "/api/v1/comparisons/cmp_1",
-      undefined,
-    ],
-    [
-      "submitComparison (default profiles)",
-      (c) => c.submitComparison({ url: "https://a.com" }),
-      "POST",
-      "/api/v1/comparisons",
-      { url: "https://a.com", profiles: ["desktop", "iphone_15_pro"] },
-    ],
-    [
-      "submitComparison (custom profiles)",
-      (c) => c.submitComparison({ url: "https://a.com", profiles: ["pixel_8"] }),
-      "POST",
-      "/api/v1/comparisons",
-      { url: "https://a.com", profiles: ["pixel_8"] },
-    ],
-    [
-      "submitAudit (options object)",
-      (c) => c.submitAudit({ url: "https://a.com", projectId: "p" }),
-      "POST",
-      "/api/v1/audits",
-      { url: "https://a.com", projectId: "p" },
-    ],
-    [
-      "submitComparison (options object, default profiles)",
-      (c) => c.submitComparison({ url: "https://a.com", webhookUrl: "https://h.example/x" }),
-      "POST",
-      "/api/v1/comparisons",
-      {
-        url: "https://a.com",
-        profiles: ["desktop", "iphone_15_pro"],
-        webhookUrl: "https://h.example/x",
-      },
-    ],
-    [
-      "submitComparison (options object, custom profiles)",
-      (c) => c.submitComparison({ url: "https://a.com", profiles: ["desktop", "pixel_8"] }),
-      "POST",
-      "/api/v1/comparisons",
-      { url: "https://a.com", profiles: ["desktop", "pixel_8"] },
     ],
     [
       "submitCapture (preset)",
@@ -553,7 +459,6 @@ describe("endpoint mapping", () => {
       (c: PixelhookClient) => c.getFlowRun("f/1", "r/2"),
       "/api/v1/flows/f%2F1/runs/r%2F2",
     ],
-    ["getAudit", (c: PixelhookClient) => c.getAudit("a/1"), "/api/v1/audits/a%2F1"],
     ["getFlowRuns", (c: PixelhookClient) => c.getFlowRuns("f/1"), "/api/v1/flows/f%2F1/runs"],
     ["getFlowAlerts", (c: PixelhookClient) => c.getFlowAlerts("f/1"), "/api/v1/flows/f%2F1/alerts"],
     [
@@ -963,44 +868,6 @@ describe("request timeout", () => {
 });
 
 describe("typed responses", () => {
-  it("returns comparison results with contentParityPct and latencyDeltaMs", async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        jsonResponse(
-          { id: "cmp_1", status: "queued", statusUrl: "/api/v1/comparisons/cmp_1" },
-          202,
-        ),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          comparison: {
-            id: "cmp_1",
-            status: "completed",
-            url: "https://a.com",
-            zeroRetention: false,
-            creditsCharged: 2,
-            summary: { profilesCompared: 2, succeeded: 2, textLengthDeltaMax: 5 },
-            results: [
-              { profile: "desktop", status: "completed", contentParityPct: 100, latencyDeltaMs: 0 },
-              {
-                profile: "pixel_8",
-                status: "completed",
-                contentParityPct: 97,
-                latencyDeltaMs: 120,
-              },
-            ],
-          },
-        }),
-      );
-    const res = await client.compare(
-      { url: "https://a.com", profiles: ["desktop", "pixel_8"] },
-      { intervalMs: 1 },
-    );
-    const parity: number = res.results[1].contentParityPct;
-    const delta: number = res.results[1].latencyDeltaMs;
-    expect([parity, delta]).toEqual([97, 120]);
-  });
-
   it("deleteFlow resolves with { ok, deletedFlowId }", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true, deletedFlowId: "flow_1" }));
     const res = await client.deleteFlow("flow_1");
@@ -1055,83 +922,6 @@ describe("asynchronous jobs", () => {
       .catch((e: unknown) => e)) as PixelhookError;
     expect(err.code).toBe("ZERO_RETENTION_DELIVERY_REQUIRED");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("audit() waits for the report and rejects a failed audit", async () => {
-    fetchMock
-      .mockResolvedValueOnce(accepted("aud_1", "/api/v1/audits/aud_1"))
-      .mockResolvedValueOnce(
-        jsonResponse({ audit: { id: "aud_1", status: "completed", scores: { seo: 90 } } }),
-      );
-    await expect(client.audit({ url: "https://a.com" }, { intervalMs: 1 })).resolves.toMatchObject({
-      scores: { seo: 90 },
-    });
-
-    fetchMock
-      .mockResolvedValueOnce(accepted("aud_2", "/api/v1/audits/aud_2"))
-      .mockResolvedValueOnce(
-        jsonResponse({
-          audit: { id: "aud_2", status: "failed", error: { code: "QUOTA", message: "no" } },
-        }),
-      );
-    const err = (await client
-      .audit({ url: "https://a.com" }, { intervalMs: 1 })
-      .catch((e: unknown) => e)) as PixelhookError;
-    expect(err.code).toBe("QUOTA");
-  });
-
-  it("audit() and compare() take one options object", async () => {
-    fetchMock
-      .mockResolvedValueOnce(accepted("aud_3", "/api/v1/audits/aud_3"))
-      .mockResolvedValueOnce(
-        jsonResponse({ audit: { id: "aud_3", status: "completed", scores: { seo: 80 } } }),
-      );
-    await expect(
-      client.audit({ url: "https://a.com", projectId: "p" }, { intervalMs: 1 }),
-    ).resolves.toMatchObject({ scores: { seo: 80 } });
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
-      url: "https://a.com",
-      projectId: "p",
-    });
-
-    fetchMock.mockClear();
-    fetchMock
-      .mockResolvedValueOnce(accepted("cmp_3", "/api/v1/comparisons/cmp_3"))
-      .mockResolvedValueOnce(
-        jsonResponse({
-          comparison: {
-            id: "cmp_3",
-            status: "completed",
-            url: "https://a.com",
-            zeroRetention: false,
-            creditsCharged: 3,
-            summary: { profilesCompared: 3, succeeded: 3, textLengthDeltaMax: 0 },
-            results: [],
-          },
-        }),
-      );
-    const res = await client.compare(
-      { url: "https://a.com", profiles: ["desktop", "ipad_pro", "pixel_8"] },
-      { intervalMs: 1, idempotencyKey: "cmp-key-1" },
-    );
-    expect(res.creditsCharged).toBe(3);
-    const submit = fetchMock.mock.calls[0];
-    expect(JSON.parse(String(submit[1]?.body))).toEqual({
-      url: "https://a.com",
-      profiles: ["desktop", "ipad_pro", "pixel_8"],
-    });
-    expect(headersOf(submit[1] ?? {})["idempotency-key"]).toBe("cmp-key-1");
-  });
-
-  it("audit() and compare() reject an argument that is not an options object", async () => {
-    await expect(client.audit(null as unknown as AuditOptions)).rejects.toThrow(TypeError);
-    await expect(client.audit("https://a.com" as unknown as AuditOptions)).rejects.toThrow(
-      TypeError,
-    );
-    await expect(client.compare(["https://a.com"] as unknown as CompareOptions)).rejects.toThrow(
-      /options object with a url/,
-    );
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("createPreset, getPreset and updatePreset resolve with { preset }", async () => {

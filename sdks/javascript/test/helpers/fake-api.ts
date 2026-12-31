@@ -46,7 +46,6 @@ export async function startFakeApi(
   const overrides = new Map<string, RouteHandler>();
   // Jobs are asynchronous: a POST returns 202 and the GET that follows returns the finished job.
   let lastCaptureFormats: string[] = ["png"];
-  let lastComparisonProfiles: string[] = [];
 
   // Response shapes mirror the Pixelhook API responses.
   // Request bodies are inspected through `requests`, never echoed back.
@@ -232,79 +231,6 @@ export async function startFakeApi(
           limit: Math.min(Number(r.query.limit ?? 50), 200),
           offset: Number(r.query.offset ?? 0),
         }),
-    ],
-    [
-      /^\/api\/v1\/audits$/,
-      "POST",
-      (_r, res) =>
-        sendJson(res, 202, {
-          id: "aud_1",
-          status: "queued",
-          statusUrl: "/api/v1/audits/aud_1",
-          estimatedCredits: 2,
-        }),
-    ],
-    [
-      /^\/api\/v1\/audits\/([^/]+)$/,
-      "GET",
-      (r, res) =>
-        sendJson(res, 200, {
-          audit: {
-            id: decodeURIComponent(r.path.split("/").pop()!),
-            status: "completed",
-            targetUrl: "https://a.com",
-            creditsCharged: 2,
-            scores: { performance: 90 },
-            findings: [],
-          },
-        }),
-    ],
-    [
-      /^\/api\/v1\/comparisons$/,
-      "POST",
-      (r, res) => {
-        lastComparisonProfiles = ((r.body ?? {}) as { profiles?: string[] }).profiles ?? [];
-        sendJson(res, 202, {
-          id: "cmp_1",
-          status: "queued",
-          statusUrl: "/api/v1/comparisons/cmp_1",
-          zeroRetention: false,
-          estimatedCredits: lastComparisonProfiles.length,
-        });
-      },
-    ],
-    [
-      /^\/api\/v1\/comparisons\/([^/]+)$/,
-      "GET",
-      (r, res) => {
-        const profiles = lastComparisonProfiles;
-        sendJson(res, 200, {
-          comparison: {
-            id: decodeURIComponent(r.path.split("/").pop()!),
-            status: "completed",
-            url: "https://a.com",
-            zeroRetention: false,
-            creditsCharged: profiles.length,
-            summary: {
-              profilesCompared: profiles.length,
-              succeeded: profiles.length,
-              textLengthDeltaMax: 0,
-            },
-            results: profiles.map((profile, idx) => ({
-              profile,
-              status: "completed",
-              durationMs: 1000 + idx * 100,
-              viewport: { width: 1440, height: 900 },
-              pageTitle: "Example",
-              textLength: 100,
-              imageBase64: null,
-              imageMime: null,
-              contentParityPct: 100,
-              latencyDeltaMs: idx * 100,
-            })),
-          },
-        });
-      },
     ],
     [
       /^\/api\/v1\/capabilities$/,

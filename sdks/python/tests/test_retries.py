@@ -141,8 +141,6 @@ class IdempotentRetryTests(RetryTestCase):
         for call, expected in (
             (lambda: c.delete_capture("x 1"), {"ok": True, "deletedCaptureId": "x 1"}),
             (lambda: c.delete_flow("x 1"), {"ok": True, "deletedFlowId": "x 1"}),
-            (lambda: c.delete_audit("x 1"), {"ok": True, "deletedAuditId": "x 1"}),
-            (lambda: c.delete_comparison("x 1"), {"ok": True, "deletedComparisonId": "x 1"}),
             (lambda: c.delete_preset("x 1"), {"ok": True, "deletedPresetId": "x 1"}),
         ):
             with self.subTest(expected=expected):
@@ -360,15 +358,13 @@ class IdempotentSubmissionTests(RetryTestCase):
     def test_caller_supplied_key(self) -> None:
         self.client.submit_capture(url="https://a.com", idempotency_key="order-42")
         self.client.capture_batch(["https://a.com"], idempotency_key="batch-1")
-        self.client.submit_audit("https://a.com", idempotency_key="audit-1")
-        self.client.submit_comparison("https://a.com", idempotency_key="cmp-1")
         self.client.start_flow_run("flow_1", idempotency_key="run-1")
-        self.assertEqual(self.keys(), ["order-42", "batch-1", "audit-1", "cmp-1", "run-1"])
+        self.assertEqual(self.keys(), ["order-42", "batch-1", "run-1"])
 
     def test_retried_on_timeout_with_the_same_key(self) -> None:
         self.opener.queue_exception(socket.timeout("timed out"))
-        self.opener.queue_json({"id": "aud_1", "status": "queued"}, 202)
-        self.assertEqual(self.client.submit_audit("https://a.com")["id"], "aud_1")
+        self.opener.queue_json({"id": "cap_1", "status": "queued"}, 202)
+        self.assertEqual(self.client.submit_capture(url="https://a.com")["id"], "cap_1")
         self.assertEqual(len(set(self.keys())), 1)
         self.assertEqual(len(self.opener.requests), 2)
 
@@ -378,8 +374,8 @@ class IdempotentSubmissionTests(RetryTestCase):
             '{"error": {"code": "IDEMPOTENCY_KEY_IN_USE", "message": "busy"}}',
             {"Retry-After": "1"},
         )
-        self.opener.queue_json({"id": "cmp_1"}, 202)
-        self.assertEqual(self.client.submit_comparison("https://a.com")["id"], "cmp_1")
+        self.opener.queue_json({"id": "cap_1"}, 202)
+        self.assertEqual(self.client.submit_capture(url="https://a.com")["id"], "cap_1")
         self.assertEqual(self.delays, [1.0])
 
     def test_409_without_retry_after_and_422_reused_are_not_retried(self) -> None:

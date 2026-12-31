@@ -4,7 +4,7 @@ This package adds [Pixelhook](https://pixelhook.dev) to [n8n](https://n8n.io/). 
 
 The package has two nodes:
 
-- **Pixelhook**: captures pages, extracts Markdown, runs monitoring flows, compares devices, audits sites and translates plain-language requests. AI agents can use it as a tool.
+- **Pixelhook**: captures pages, extracts Markdown, runs monitoring flows and translates plain-language requests. AI agents can use it as a tool.
 - **Pixelhook Trigger**: starts a workflow when Pixelhook sends a job result to a webhook.
 
 [Installation](#installation) · [Credentials](#credentials) · [Operations](#operations) · [Trigger setup](#trigger-setup) · [Development](#development) · [Publishing](#publishing-to-npm) · [Verification](#submitting-for-n8n-verification)
@@ -52,7 +52,7 @@ The node sends the key as `Authorization: Bearer <key>` and identifies itself wi
 **Create** fields:
 
 - **Source**: URL or HTML.
-- **Formats**: any of PNG, JPEG, AVIF, WebP, TIFF, GIF, PDF, Video, HTML, MHTML, Markdown, Text, Metadata, Elements, JSON and Accessibility. Choose at most one image format. The JSON format needs `extractSelectors` in **Additional Options (JSON)**. Accessibility adds 1 credit and needs an API key made after the format was added.
+- **Formats**: any of PNG, JPEG, AVIF, WebP, TIFF, GIF, PDF, Video, HTML, MHTML, Markdown, Text, Metadata, Elements, JSON, Audit and Accessibility. Choose at most one image format. The JSON format needs `extractSelectors` in **Additional Options (JSON)**. Audit adds 1 credit. Its scores and findings are in `extractedJson.audit`. Accessibility adds 1 credit and needs an API key made after the format was added.
 - **Device**: `desktop`, `desktop_1440p`, `desktop_4k`, `laptop`, `ipad_pro`, `iphone_15_pro` or `pixel_8`.
 - **Full Page**: capture the whole scrollable page.
 - **Wait for Completion** (default on): the node polls the capture every 1 to 5 seconds until it finishes or **Timeout (Seconds)** passes (default 120).
@@ -102,20 +102,6 @@ This operation always waits for the result.
 
 Running a paused flow fails with `FLOW_PAUSED`. A run that finishes with status `failed` is returned as data, not as an error. Check `run.status`.
 
-### Comparison
-
-| Operation | What it does                                                                    |
-| --------- | ------------------------------------------------------------------------------- |
-| Create    | Captures one URL on two to four devices and compares them. Can wait for results. |
-| Get       | Gets a comparison and its results.                                              |
-
-### Audit
-
-| Operation | What it does                                                 |
-| --------- | ------------------------------------------------------------ |
-| Create    | Audits a website. Can wait for the report.                   |
-| Get       | Gets an audit report.                                        |
-
 ### Instruction
 
 | Operation | What it does                                                                                                      |
@@ -137,7 +123,7 @@ Pixelhook has no API to subscribe to webhooks. You give the webhook URL to each 
 
 1. Add a **Pixelhook Trigger** node to a workflow.
 2. Enter a **Webhook Secret**. Use a long random string.
-3. Optional: choose the **Events** that start the workflow. Leave it empty to accept all events: `capture.completed`, `capture.failed`, `audit.completed`, `audit.failed`, `comparison.completed`, `comparison.failed` and `batch.completed`.
+3. Optional: choose the **Events** that start the workflow. Leave it empty to accept all events: `capture.completed`, `capture.failed` and `batch.completed`.
 4. Copy the webhook URL from the node. Use the **Production URL** for an active workflow and the **Test URL** while you test in the editor.
 5. On each Pixelhook job, send that URL as `webhookUrl` and the same secret as `webhookSecret`. With the Pixelhook node, put both in **Additional Options (JSON)**:
 

@@ -516,54 +516,6 @@ describe('other operations', () => {
 		expect(items).toHaveLength(2);
 	});
 
-	it('Comparison > Create waits and returns the comparison', async () => {
-		const comparison = { id: 'cmp_1', status: 'completed', results: [] };
-		const { items, requests } = await run(
-			{
-				resource: 'comparison',
-				operation: 'create',
-				url: 'https://example.com',
-				profiles: ['desktop', 'pixel_8'],
-				waitForCompletion: true,
-				timeout: 120,
-				options: {},
-			},
-			[{ statusCode: 202, body: { id: 'cmp_1', status: 'queued' } }, { body: { comparison } }],
-		);
-		expect(requests[0].body).toEqual({
-			url: 'https://example.com',
-			profiles: ['desktop', 'pixel_8'],
-		});
-		expect(items[0].json).toEqual(comparison);
-	});
-
-	it('Audit > Create throws when the audit fails', async () => {
-		await expect(
-			run(
-				{
-					resource: 'audit',
-					operation: 'create',
-					url: 'https://example.com',
-					waitForCompletion: true,
-					timeout: 60,
-					options: {},
-				},
-				[
-					{ statusCode: 202, body: { id: 'aud_1', status: 'queued' } },
-					{
-						body: {
-							audit: {
-								id: 'aud_1',
-								status: 'failed',
-								error: { code: 'NAVIGATION_FAILED', message: 'DNS error' },
-							},
-						},
-					},
-				],
-			),
-		).rejects.toThrow('Audit aud_1 failed: NAVIGATION_FAILED: DNS error');
-	});
-
 	it('Instruction > Translate posts the instruction', async () => {
 		const { items, requests } = await run(
 			{

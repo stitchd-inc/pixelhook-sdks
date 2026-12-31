@@ -391,55 +391,6 @@ const flowGetAlerts: Handler = async function (i) {
 	return many((body.alerts as IDataObject[]) ?? []);
 };
 
-// ----- Comparison and Audit -----
-
-function jobResource(
-	resource: 'comparison' | 'audit',
-	label: string,
-	path: string,
-	buildBody: (ctx: IExecuteFunctions, i: number) => IDataObject,
-): Record<'create' | 'get', Handler> {
-	const pick = (body: IDataObject) => body[resource] as IDataObject | undefined;
-	const output = (body: IDataObject) => (body.result as IDataObject) ?? pick(body) ?? body;
-	return {
-		async create(i) {
-			const job = await submitJob(this, path, buildBody(this, i), i);
-			const { accepted } = job;
-			if (!param<boolean>(this, 'waitForCompletion', i, true)) {
-				job.settle();
-				return one(accepted);
-			}
-			const result = await waitForJob(
-				this,
-				job,
-				`${path}/${enc(accepted.id)}`,
-				pick,
-				`${label} ${accepted.id}`,
-				i,
-			);
-			assertCompleted(this, label, pick(result) ?? {}, resource, i);
-			return one(output(result));
-		},
-		async get(i) {
-			const id = param<string>(this, `${resource}Id`, i);
-			return one(
-				output(await pixelhookJson.call(this, { method: 'GET', path: `${path}/${enc(id)}` }, i)),
-			);
-		},
-	};
-}
-
-const comparison = jobResource('comparison', 'Comparison', '/api/v1/comparisons', (ctx, i) => ({
-	...jsonOption(ctx, param<IDataObject>(ctx, 'options', i, {}), i),
-	url: param<string>(ctx, 'url', i).trim(),
-	profiles: param<string[]>(ctx, 'profiles', i, ['desktop', 'iphone_15_pro']),
-}));
-
-const audit = jobResource('audit', 'Audit', '/api/v1/audits', (ctx, i) => ({
-	...jsonOption(ctx, param<IDataObject>(ctx, 'options', i, {}), i),
-	url: param<string>(ctx, 'url', i).trim(),
-}));
-
 // ----- Instruction -----
 
 const instructionTranslate: Handler = async function (i) {
@@ -473,7 +424,5 @@ export const handlers: Record<string, Record<string, Handler>> = {
 		resume: flowAction('resume'),
 		getAlerts: flowGetAlerts,
 	},
-	comparison,
-	audit,
 	instruction: { translate: instructionTranslate },
 };

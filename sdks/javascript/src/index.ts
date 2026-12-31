@@ -548,7 +548,7 @@ export type FlowCaptureOptionKey =
  * Advanced capture options applied to every page a flow captures (`captureOptions` on
  * {@link CreateFlowOptions}). Every option may be `null` to clear it. Flows are stored, so they
  * take no `httpAuth` or `proxy`; the managed proxy (`proxyMode`, `proxyCountry`) is allowed (Pro plan
- * and up, not on `audit` or `comparison` flows), and each page pays its own proxy credits. `locale`,
+ * and up), and each page pays its own proxy credits. `locale`,
  * `timezone` and `geolocation` replace the managed proxy country's defaults.
  */
 export type FlowCaptureOptions = {
@@ -578,13 +578,13 @@ export type FlowCaptureOptions = {
 
 export interface CreateFlowOptions {
   name: string;
-  mode: "single_page" | "interactive" | "crawl" | "audit" | "comparison";
+  mode: "single_page" | "interactive" | "crawl";
   startUrl: string;
   formats?: CaptureFormat[];
   /** Device profile for single-device flows (default `desktop`). */
   deviceProfile?: string;
   deviceProfiles?: string[];
-  /** Device profiles compared by `comparison` flows. */
+  /** Older name of `deviceProfiles`, which wins when both are set. */
   compareProfiles?: string[];
   schedule?: "manual" | "hourly" | "daily" | "weekly" | "custom";
   /** Minutes between runs, required for `schedule: "custom"` (plan minimums apply). */
@@ -784,47 +784,6 @@ export interface DeleteFlowResponse {
 export interface DeleteCaptureResponse {
   ok: true;
   deletedCaptureId: string;
-}
-
-export interface DeleteAuditResponse {
-  ok: true;
-  deletedAuditId: string;
-}
-
-export interface DeleteComparisonResponse {
-  ok: true;
-  deletedComparisonId: string;
-}
-
-/** A stored audit in {@link PixelhookClient.listAudits} (newest first, at most 100). */
-export interface AuditSummary {
-  id: string;
-  projectId: string;
-  flowId: string | null;
-  flowRunId: string | null;
-  flowName: string | null;
-  targetUrl: string;
-  scores: Record<string, number> | null;
-  findings: unknown[] | null;
-  creditsCharged: number;
-  createdAt: string;
-  [key: string]: unknown;
-}
-
-/** A stored comparison in {@link PixelhookClient.listComparisons} (newest first, at most 100). */
-export interface ComparisonSummary {
-  id: string;
-  projectId: string;
-  flowId: string | null;
-  flowRunId: string | null;
-  flowName: string | null;
-  targetUrl: string;
-  profiles: string[] | null;
-  results: unknown[] | null;
-  summary: Record<string, unknown> | null;
-  creditsCharged: number;
-  createdAt: string;
-  [key: string]: unknown;
 }
 
 /** A build of Visual Reviews: the screenshots of one Storybook, or of one test run. */
@@ -1115,14 +1074,7 @@ export interface CaptureResult {
 }
 
 /** Events POSTed to a job's `webhookUrl`. A blocked capture is sent as `capture.failed`. */
-export type WebhookEvent =
-  | "capture.completed"
-  | "capture.failed"
-  | "audit.completed"
-  | "audit.failed"
-  | "comparison.completed"
-  | "comparison.failed"
-  | "batch.completed";
+export type WebhookEvent = "capture.completed" | "capture.failed" | "batch.completed";
 
 /**
  * Body of a `capture.completed` / `capture.failed` webhook: the full {@link CaptureResult} plus the
@@ -1140,19 +1092,6 @@ export type CaptureWebhookPayload = {
   batchIndex?: number;
   url?: string;
 };
-
-/** Body of an `audit.*` or `comparison.*` webhook: the job's result plus the event and `jobId`. */
-export interface JobWebhookPayload {
-  event: "audit.completed" | "audit.failed" | "comparison.completed" | "comparison.failed";
-  /** The same value as `id`. */
-  jobId: string;
-  id: string;
-  status: TerminalStatus;
-  creditsCharged?: number;
-  url?: string;
-  error?: { code: string; message: string };
-  [key: string]: unknown;
-}
 
 /** Body of the `batch.completed` webhook, sent after every page's `capture.*` webhook. */
 export interface BatchCompletedWebhookPayload {
@@ -1194,10 +1133,9 @@ export interface AlertRouteWebhookPayload {
 }
 
 /** Any webhook body Pixelhook sends; narrow on `event`. */
-export type WebhookPayload =
-  CaptureWebhookPayload | JobWebhookPayload | BatchCompletedWebhookPayload;
+export type WebhookPayload = CaptureWebhookPayload | BatchCompletedWebhookPayload;
 
-/** Final statuses of a capture, audit, comparison or flow run. */
+/** Final statuses of a capture or flow run. */
 export type TerminalStatus = "completed" | "failed" | "blocked";
 
 /** Result of the upload to `byosUploadUrl` or to the project's storage destination. */
@@ -1228,9 +1166,9 @@ export interface TranslateResult {
   estimatedCredits: number;
 }
 
-/** 202 response of every job submission (capture, audit, comparison, flow run). */
+/** 202 response of every job submission (capture, flow run). */
 export interface JobAccepted {
-  /** The capture, audit, comparison or run id; also the id of the stored record. */
+  /** The capture or run id; also the id of the stored record. */
   id: string;
   /** `completed` only for a capture response-cache hit (`cached: true`). */
   status: "queued" | "running" | "completed" | (string & {});
@@ -1338,24 +1276,6 @@ export interface GetCaptureResponse {
   result?: CaptureResult;
 }
 
-/**
- * A finished audit. The report of a zero-retention audit is not stored: it goes to `webhookUrl`, and
- * `scores` and `findings` are not set here.
- */
-export interface AuditReport {
-  id: string;
-  status: TerminalStatus | (string & {});
-  projectId?: string;
-  /** `true` when the organization, project or API key requires zero retention. */
-  zeroRetention?: boolean;
-  targetUrl?: string;
-  scores?: Record<string, number>;
-  findings?: unknown[];
-  creditsCharged?: number;
-  createdAt?: string;
-  [key: string]: unknown;
-}
-
 export interface FlowRun {
   id: string;
   flowId: string;
@@ -1370,7 +1290,7 @@ export interface FlowRun {
   [key: string]: unknown;
 }
 
-/** Options for a request that submits a job (captures, batches, audits, comparisons, flow runs). */
+/** Options for a request that submits a job (captures, batches, flow runs). */
 export interface SubmitOptions {
   /**
    * Sent as the `Idempotency-Key` header (1-255 printable ASCII characters, no spaces). The SDK
@@ -1382,7 +1302,7 @@ export interface SubmitOptions {
   idempotencyKey?: string;
 }
 
-/** Polling options for the `capture()`, `audit()`, `compare()` and `runFlow()` helpers. */
+/** Polling options for the `capture()` and `runFlow()` helpers. */
 export interface WaitOptions extends SubmitOptions {
   /**
    * Give up this many milliseconds after the job was submitted (default 600000), retries of a poll
@@ -1391,26 +1311,6 @@ export interface WaitOptions extends SubmitOptions {
   timeoutMs?: number;
   /** First delay between polls in milliseconds (default 1000; grows to 5000). */
   intervalMs?: number;
-}
-
-/** Delivery options for asynchronous audits and comparisons. */
-export interface JobDeliveryOptions {
-  projectId?: string;
-  /** The result is POSTed here when the job finishes (signed with `X-Pixelhook-*` headers). */
-  webhookUrl?: string;
-  webhookSecret?: string;
-}
-
-/** {@link PixelhookClient.audit} / {@link PixelhookClient.submitAudit} as one options object. */
-export interface AuditOptions extends JobDeliveryOptions {
-  url: string;
-}
-
-/** {@link PixelhookClient.compare} / {@link PixelhookClient.submitComparison} as one options object. */
-export interface CompareOptions extends JobDeliveryOptions {
-  url: string;
-  /** 2-4 device profile ids (default `["desktop", "iphone_15_pro"]`). */
-  profiles?: string[];
 }
 
 /**
@@ -1453,31 +1353,6 @@ export interface DeletePresetResponse {
   deletedPresetId: string;
 }
 
-export interface ComparisonRun {
-  profile: string;
-  status: string;
-  durationMs: number;
-  viewport: { width: number; height: number };
-  pageTitle: string | null;
-  textLength: number;
-  imageBase64: string | null;
-  imageMime: string | null;
-  /** Text length relative to the first profile, in percent (the first profile is 100). */
-  contentParityPct: number;
-  /** Render time difference to the first profile, in milliseconds (the first profile is 0). */
-  latencyDeltaMs: number;
-}
-
-export interface ComparisonResult {
-  id: string;
-  status?: TerminalStatus | (string & {});
-  url: string;
-  zeroRetention: boolean;
-  creditsCharged: number;
-  summary: { profilesCompared: number; succeeded: number; textLengthDeltaMax: number };
-  results: ComparisonRun[];
-}
-
 /**
  * `capabilities()`: live capability metadata. Only the fields below are typed; the response has
  * more (formats, device profiles, limits, plans and others) and they are kept.
@@ -1514,7 +1389,7 @@ export interface PixelhookClientConfig {
    * How many times a failed request is retried (default 2; `0` disables retries). GET and DELETE
    * are retried on network errors, timeouts and HTTP 408, 429, 500, 502, 503 and 504. When a
    * repeated DELETE finds nothing to delete, the first attempt did it, so the call succeeds. Job
-   * submissions (captures, batches, audits, comparisons, flow runs) send an `Idempotency-Key`, so
+   * submissions (captures, batches, flow runs) send an `Idempotency-Key`, so
    * they are retried like GET (and on 409 `IDEMPOTENCY_KEY_IN_USE`) without creating a second job.
    * Other POST, PATCH and PUT requests are retried only when the server certainly did not process
    * them: HTTP 429, HTTP 503 with `Retry-After`, and connection failures before the request was
@@ -1531,7 +1406,7 @@ export interface PixelhookClientConfig {
 }
 
 /** The SDK version, sent as `User-Agent` / `X-Pixelhook-Client: pixelhook-js/<version>`. */
-export const SDK_VERSION = "3.6.0";
+export const SDK_VERSION = "4.0.0";
 
 const CLIENT_ID = `pixelhook-js/${SDK_VERSION}`;
 const DEFAULT_BASE_URL = "https://pixelhook.dev";
@@ -1952,21 +1827,6 @@ export function verifyWebhook(
     secret,
     options,
   );
-}
-
-const DEFAULT_COMPARE_PROFILES = ["desktop", "iphone_15_pro"];
-
-/** Copies `compare()` options, filling in the default profiles. */
-function compareBody(options: CompareOptions): CompareOptions & { profiles: string[] } {
-  assertOptionsObject("compare", options);
-  const { profiles = DEFAULT_COMPARE_PROFILES, ...rest } = options;
-  return { ...rest, profiles };
-}
-
-function assertOptionsObject(method: string, value: unknown): void {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new TypeError(`${method}() takes an options object with a url.`);
-  }
 }
 
 /**
@@ -2612,120 +2472,6 @@ export class PixelhookClient {
     if (options.limit !== undefined) params.set("limit", String(options.limit));
     if (options.offset !== undefined) params.set("offset", String(options.offset));
     return this.request(`/api/v1/runs?${params.toString()}`, "GET");
-  }
-
-  // --- Audits & Comparisons ---
-
-  /** Submit a website audit job (`submitAudit({ url, ...options }, submit?)`). Resolves with the 202 body. */
-  submitAudit(options: AuditOptions, submit: SubmitOptions = {}): Promise<JobAccepted> {
-    assertOptionsObject("submitAudit", options);
-    return this.submitJob<JobAccepted>("/api/v1/audits", { ...options }, submit);
-  }
-
-  /** One audit: its job status while queued or running, then the stored report. */
-  getAudit(auditId: string): Promise<{ audit: AuditReport | JobStatus }> {
-    return this.request(`/api/v1/audits/${encodeURIComponent(auditId)}`, "GET");
-  }
-
-  /**
-   * Run a website audit (`audit({ url, ...options }, wait?)`) and wait for the report. A failed
-   * audit rejects with `PixelhookError`.
-   */
-  async audit(options: AuditOptions, wait: WaitOptions = {}): Promise<AuditReport> {
-    assertOptionsObject("audit", options);
-    const accepted = await this.submitJob<JobAccepted>("/api/v1/audits", { ...options }, wait);
-    const { audit } = await this.waitFor<{ audit: AuditReport | JobStatus }>(
-      `/api/v1/audits/${encodeURIComponent(accepted.id)}`,
-      (b) => b.audit?.status,
-      wait,
-    );
-    if (audit.status !== "completed") {
-      const err = (audit as JobStatus).error;
-      throw new PixelhookError(
-        err?.message ?? "Audit failed",
-        422,
-        err?.code ?? "AUDIT_FAILED",
-        audit,
-      );
-    }
-    return audit as AuditReport;
-  }
-
-  /**
-   * Stored audits of a project, newest first (at most 100). `projectId` defaults to the API key's
-   * project.
-   */
-  listAudits(projectId?: string): Promise<{ audits: AuditSummary[] }> {
-    const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
-    return this.request(`/api/v1/audits${qs}`, "GET");
-  }
-
-  deleteAudit(auditId: string): Promise<DeleteAuditResponse> {
-    return this.request(`/api/v1/audits/${encodeURIComponent(auditId)}`, "DELETE", undefined, {
-      gone: { ok: true, deletedAuditId: auditId },
-    });
-  }
-
-  /**
-   * Submit a viewport comparison job (`submitComparison({ url, profiles?, ...options }, submit?)`).
-   * Resolves with the 202 body.
-   */
-  submitComparison(options: CompareOptions, submit: SubmitOptions = {}): Promise<JobAccepted> {
-    return this.submitJob<JobAccepted>("/api/v1/comparisons", compareBody(options), submit);
-  }
-
-  /** One comparison: its job status while queued or running, then the stored results. */
-  getComparison(comparisonId: string): Promise<{
-    comparison: ComparisonResult | JobStatus;
-    result?: ComparisonResult;
-  }> {
-    return this.request(`/api/v1/comparisons/${encodeURIComponent(comparisonId)}`, "GET");
-  }
-
-  /**
-   * Compare a URL across 2-4 device profiles (`compare({ url, profiles?, ...options }, wait?)`)
-   * and wait for the results. A zero-retention comparison stores nothing: use
-   * {@link submitComparison} with `webhookUrl` instead.
-   */
-  async compare(options: CompareOptions, wait: WaitOptions = {}): Promise<ComparisonResult> {
-    const request = compareBody(options);
-    const accepted = await this.submitJob<JobAccepted>("/api/v1/comparisons", request, wait);
-    const body = await this.waitFor<{
-      comparison: ComparisonResult | JobStatus;
-      result?: ComparisonResult;
-    }>(`/api/v1/comparisons/${encodeURIComponent(accepted.id)}`, (b) => b.comparison?.status, wait);
-    if (body.result) return body.result;
-    if (body.comparison.status !== "completed" || !("results" in body.comparison)) {
-      const err = (body.comparison as JobStatus).error;
-      throw new PixelhookError(
-        err?.message ??
-          "Comparison did not return results (zero-retention results go to webhookUrl)",
-        422,
-        err?.code ?? "COMPARISON_FAILED",
-        body.comparison,
-      );
-    }
-    return body.comparison;
-  }
-
-  /**
-   * Stored comparisons of a project, newest first (at most 100). `projectId` defaults to the API
-   * key's project.
-   */
-  listComparisons(projectId?: string): Promise<{ comparisons: ComparisonSummary[] }> {
-    const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
-    return this.request(`/api/v1/comparisons${qs}`, "GET");
-  }
-
-  deleteComparison(comparisonId: string): Promise<DeleteComparisonResponse> {
-    return this.request(
-      `/api/v1/comparisons/${encodeURIComponent(comparisonId)}`,
-      "DELETE",
-      undefined,
-      {
-        gone: { ok: true, deletedComparisonId: comparisonId },
-      },
-    );
   }
 
   // --- Capture presets ---

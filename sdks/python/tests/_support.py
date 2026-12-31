@@ -316,64 +316,6 @@ def default_route(rec: Recorded) -> tuple[int, Any] | None:
             "limit": min(int(rec.query.get("limit", 50)), 200),
             "offset": int(rec.query.get("offset", 0)),
         }
-    if m == "POST" and p == "/api/v1/audits":
-        return 202, {
-            "id": "aud_1",
-            "status": "queued",
-            "statusUrl": "/api/v1/audits/aud_1",
-            "estimatedCredits": 2,
-        }
-    if m == "GET" and p.startswith("/api/v1/audits/") and len(parts) == 5:
-        return 200, {
-            "audit": {
-                "id": last,
-                "status": "completed",
-                "targetUrl": "https://a.com",
-                "creditsCharged": 2,
-                "scores": {"performance": 90},
-                "findings": [],
-            }
-        }
-    if m == "POST" and p == "/api/v1/comparisons":
-        profiles = body.get("profiles", [])
-        return 202, {
-            "id": "cmp_1",
-            "status": "queued",
-            "statusUrl": "/api/v1/comparisons/cmp_1",
-            "zeroRetention": False,
-            "estimatedCredits": len(profiles),
-        }
-    if m == "GET" and p.startswith("/api/v1/comparisons/") and len(parts) == 5:
-        profiles = ["desktop", "iphone_15_pro"]
-        return 200, {
-            "comparison": {
-                "id": last,
-                "status": "completed",
-                "url": "https://a.com",
-                "zeroRetention": False,
-                "creditsCharged": len(profiles),
-                "summary": {
-                    "profilesCompared": len(profiles),
-                    "succeeded": len(profiles),
-                    "textLengthDeltaMax": 0,
-                },
-                "results": [
-                    {
-                        "profile": profile,
-                        "status": "completed",
-                        "durationMs": 1000 + idx * 100,
-                        "viewport": {"width": 1440, "height": 900},
-                        "pageTitle": "Example",
-                        "textLength": 100,
-                        "imageBase64": None,
-                        "imageMime": None,
-                        "contentParityPct": 100,
-                        "latencyDeltaMs": idx * 100,
-                    }
-                    for idx, profile in enumerate(profiles)
-                ],
-            }
-        }
     if m == "GET" and p == "/api/v1/capabilities":
         return 200, {
             "service": "Pixelhook Website Capture & Intelligence API",

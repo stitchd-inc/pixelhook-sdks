@@ -114,12 +114,6 @@ class WireTests(IntegrationTestCase):
         self.assertEqual(c.delete_flow("flow_1"), {"ok": True, "deletedFlowId": "flow_1"})
         runs = c.list_runs("p", status="failed", limit=10, offset=20)
         self.assertEqual((runs["total"], runs["limit"], runs["offset"]), (0, 10, 20))
-        self.assertEqual(c.audit("https://a.com")["scores"], {"performance": 90})
-        cmp = c.compare("https://a.com")
-        self.assertEqual(
-            [(r["profile"], r["contentParityPct"], r["latencyDeltaMs"]) for r in cmp["results"]],
-            [("desktop", 100, 0), ("iphone_15_pro", 100, 100)],
-        )
         self.assertEqual(c.capabilities()["formats"], ["png", "pdf"])
 
         def body_of(method: str, path: str):
@@ -127,10 +121,6 @@ class WireTests(IntegrationTestCase):
 
         self.assertEqual(body_of("POST", "/api/v1/captures/translate"), {"instruction": "dark"})
         self.assertEqual(body_of("POST", "/api/v1/render/sign")["url"], "https://a.com")
-        self.assertEqual(body_of("POST", "/api/v1/audits"), {"url": "https://a.com"})
-        self.assertEqual(
-            body_of("POST", "/api/v1/comparisons")["profiles"], ["desktop", "iphone_15_pro"]
-        )
 
         self.assertEqual(
             [f"{r.method} {r.raw_path}" for r in self.api.requests],
@@ -149,10 +139,6 @@ class WireTests(IntegrationTestCase):
                 "GET /api/v1/flows/flow_1/runs",
                 "DELETE /api/v1/flows/flow_1",
                 "GET /api/v1/runs?projectId=p&status=failed&limit=10&offset=20",
-                "POST /api/v1/audits",
-                "GET /api/v1/audits/aud_1",
-                "POST /api/v1/comparisons",
-                "GET /api/v1/comparisons/cmp_1",
                 "GET /api/v1/capabilities",
             ],
         )
@@ -332,13 +318,13 @@ class RetryWireTests(IntegrationTestCase):
             if len(calls) == 1:
                 _drop(_r, h)
             else:
-                send_json(h, 202, {"id": "aud_1", "status": "queued"})
+                send_json(h, 202, {"id": "cap_1", "status": "queued"})
 
-        self.api.on("POST", "/api/v1/audits", handler)
+        self.api.on("POST", "/api/v1/captures", handler)
         client = self.retrying()
         client._sleep = lambda _s: None  # type: ignore[method-assign]
-        self.assertEqual(client.submit_audit("https://a.com")["id"], "aud_1")
-        sent = [r for r in self.api.requests if r.path == "/api/v1/audits"]
+        self.assertEqual(client.submit_capture(url="https://a.com")["id"], "cap_1")
+        sent = [r for r in self.api.requests if r.path == "/api/v1/captures"]
         self.assertEqual(len(sent), 2)
         self.assertTrue(sent[0].headers.get("Idempotency-Key"))
         self.assertEqual(

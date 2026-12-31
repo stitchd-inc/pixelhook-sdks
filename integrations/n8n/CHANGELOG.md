@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 (2026-12-31)
+
+- **Breaking:** the **Audit** and **Comparison** resources are gone, because Pixelhook's API no longer has them. To audit a page, use Capture > Create with the new **Audit** format (1 extra credit): the report is in `extractedJson.audit`. To compare devices, make one capture per device.
+- **Breaking:** the trigger no longer offers the `audit.*` and `comparison.*` events. Pixelhook does not send them anymore.
+
 ## 0.4.0 (2026-12-29)
 
 - Capture > Create: a **Preset** now keeps its own formats, device and full-page setting unless you change these fields in the node. Before, the node's defaults (PNG, Desktop, off) always replaced them. To force a default over a preset, put it in **Additional Options (JSON)**. Without a preset, nothing changes.

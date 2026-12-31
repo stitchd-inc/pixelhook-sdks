@@ -133,7 +133,7 @@ describe('PixelhookTrigger.webhook', () => {
 		const { context } = webhookContext({
 			headers: signedHeaders(raw),
 			rawBody: Buffer.from(raw),
-			params: { events: ['audit.completed'] },
+			params: { events: ['batch.completed'] },
 		});
 		expect(await trigger.webhook.call(context)).toEqual({
 			webhookResponse: { received: true, ignored: true },

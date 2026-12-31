@@ -662,12 +662,6 @@ class EndpointMappingTests(ClientTestCase):
             ),
             (lambda: c.list_alert_routes("prj_1"), "GET", "/api/projects/prj_1/integrations", None),
             (lambda: c.delete_capture("cap 1"), "DELETE", "/api/v1/captures/cap%201", None),
-            (lambda: c.list_audits(), "GET", "/api/v1/audits", None),
-            (lambda: c.list_audits("p_1"), "GET", "/api/v1/audits?projectId=p_1", None),
-            (lambda: c.delete_audit("aud_1"), "DELETE", "/api/v1/audits/aud_1", None),
-            (lambda: c.list_comparisons(), "GET", "/api/v1/comparisons", None),
-            (lambda: c.list_comparisons("p_1"), "GET", "/api/v1/comparisons?projectId=p_1", None),
-            (lambda: c.delete_comparison("cmp_1"), "DELETE", "/api/v1/comparisons/cmp_1", None),
             (lambda: c.list_presets(), "GET", "/api/v1/presets", None),
             (lambda: c.list_presets("p 1&x"), "GET", "/api/v1/presets?projectId=p+1%26x", None),
             (lambda: c.get_preset("pst/1"), "GET", "/api/v1/presets/pst%2F1", None),
@@ -735,32 +729,6 @@ class EndpointMappingTests(ClientTestCase):
                 "/api/v1/flows/flow_1",
                 {"alertRules": [{"type": "downtime"}]},
             ),
-            (
-                lambda: c.submit_audit("https://a.com"),
-                "POST",
-                "/api/v1/audits",
-                {"url": "https://a.com"},
-            ),
-            (
-                lambda: c.submit_audit("https://a.com", webhook_url="https://h.example/x"),
-                "POST",
-                "/api/v1/audits",
-                {"url": "https://a.com", "webhookUrl": "https://h.example/x"},
-            ),
-            (lambda: c.get_audit("aud_1"), "GET", "/api/v1/audits/aud_1", None),
-            (lambda: c.get_comparison("cmp_1"), "GET", "/api/v1/comparisons/cmp_1", None),
-            (
-                lambda: c.submit_comparison("https://a.com"),
-                "POST",
-                "/api/v1/comparisons",
-                {"url": "https://a.com", "profiles": ["desktop", "iphone_15_pro"]},
-            ),
-            (
-                lambda: c.submit_comparison("https://a.com", profiles=["pixel_8"]),
-                "POST",
-                "/api/v1/comparisons",
-                {"url": "https://a.com", "profiles": ["pixel_8"]},
-            ),
             (lambda: c.capabilities(), "GET", "/api/v1/capabilities", None),
         ]
         for call, method, path, body in cases:
@@ -782,7 +750,6 @@ class EndpointMappingTests(ClientTestCase):
             (lambda: c.resume_flow("f/1"), "/api/v1/flows/f%2F1/resume"),
             (lambda: c.start_flow_run("f/1"), "/api/v1/flows/f%2F1/run"),
             (lambda: c.get_flow_run("f/1", "r/2"), "/api/v1/flows/f%2F1/runs/r%2F2"),
-            (lambda: c.get_audit("a/1"), "/api/v1/audits/a%2F1"),
             (lambda: c.get_flow_runs("f/1"), "/api/v1/flows/f%2F1/runs"),
             (lambda: c.get_flow_alerts("f/1"), "/api/v1/flows/f%2F1/alerts"),
             (lambda: c.list_alert_routes("p/1"), "/api/projects/p%2F1/integrations"),
@@ -1164,28 +1131,6 @@ class AsyncJobTests(ClientTestCase):
             self.client.capture(url="https://a.com", zero_retention=True)
         self.assertEqual(ctx.exception.code, "ZERO_RETENTION_DELIVERY_REQUIRED")
         self.assertEqual(len(self.opener.requests), 1)
-
-    def test_audit_waits_and_raises_on_failure(self) -> None:
-        self._accepted("aud_1", "/api/v1/audits/aud_1")
-        self.opener.queue_json(
-            {"audit": {"id": "aud_1", "status": "completed", "scores": {"seo": 9}}}
-        )
-        self.assertEqual(
-            self.client.audit("https://a.com", poll_interval=0.001)["scores"], {"seo": 9}
-        )
-        self._accepted("aud_2", "/api/v1/audits/aud_2")
-        self.opener.queue_json(
-            {
-                "audit": {
-                    "id": "aud_2",
-                    "status": "failed",
-                    "error": {"code": "QUOTA", "message": "no"},
-                }
-            }
-        )
-        with self.assertRaises(PixelhookError) as ctx:
-            self.client.audit("https://a.com", poll_interval=0.001)
-        self.assertEqual(ctx.exception.code, "QUOTA")
 
     def test_run_flow_returns_a_failed_run(self) -> None:
         self._accepted("run_1", "/api/v1/flows/flow_1/runs/run_1")

@@ -54,13 +54,11 @@ To control polling yourself, call `submit_capture(...)` (same arguments). It ret
 `outputs`, POSTed to you when the job finishes. Zero-retention captures are never stored, so they
 need `webhook_url` or `byos_upload_url`: use `submit_capture()` for them.
 
-Audits, comparisons and flow runs work the same way: `audit()`, `compare()` and `run_flow()` wait
-for the result; `submit_audit()`, `submit_comparison()` and `start_flow_run()` return at once, and
-`get_audit()`, `get_comparison()` and `get_flow_run()` read the status.
+Flow runs work the same way: `run_flow()` waits for the result; `start_flow_run()` returns at once, and
+`get_flow_run()` reads the status.
 
-When the organization, project or API key requires zero retention, an audit needs `webhook_url`
-(otherwise `400 ZERO_RETENTION_DELIVERY_REQUIRED`). The report goes there and is not stored:
-`audit()` then returns `zeroRetention: True` without `scores` and `findings`.
+To audit a page (performance, accessibility, SEO and security scores and findings, +1 credit), add
+`audit` to `formats`: the report is in `extractedJson["audit"]`.
 
 To embed a screenshot in a page (`<img src>`), use a signed render URL:
 `create_signed_render_url()` signs it locally with a project render signing key (no network
@@ -116,7 +114,7 @@ capture is never submitted (and charged) twice:
 | Request                                                                                                                                           | Retried on                                                                                                             |
 | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `GET`, `DELETE`                                                                                                                                   | network errors, timeouts, HTTP 408, 429, 500, 502, 503, 504                                                            |
-| Job submissions (`submit_capture`, `capture`, `capture_batch`, `submit_audit`, `audit`, `submit_comparison`, `compare`, `start_flow_run`, `run_flow`) | the same as `GET`, plus HTTP 409 `IDEMPOTENCY_KEY_IN_USE` (they send an `Idempotency-Key`)                             |
+| Job submissions (`submit_capture`, `capture`, `capture_batch`, `start_flow_run`, `run_flow`) | the same as `GET`, plus HTTP 409 `IDEMPOTENCY_KEY_IN_USE` (they send an `Idempotency-Key`)                             |
 | Other `POST`, `PATCH`, `PUT`                                                                                                                      | HTTP 429, HTTP 503 with `Retry-After`, and connection failures before the request was sent (refused, DNS failure) only |
 
 Job submissions send an `Idempotency-Key` header: a new UUID for every call, reused on that call's
@@ -127,14 +125,13 @@ processes or restarts, for example a job id from your database:
 
 ```python
 client.submit_capture(url="https://example.com", idempotency_key="invoice-1042")
-client.audit("https://example.com", idempotency_key="weekly-audit-2026-51")
 ```
 
 The same key with a different request body raises 422 `IDEMPOTENCY_KEY_REUSED`. Other `POST`
 requests are never retried after a connection reset or a timeout, because the server may already
 have processed them. The delay before retry `n` (from 0) is `min(0.5 s * 2^n, 8 s)` plus up to
 0.25 s of random jitter. A `Retry-After` header (seconds or an HTTP date) replaces it, capped at
-60 seconds. The polling helpers (`capture()`, `wait_for_capture()`, `audit()`, `compare()`,
+60 seconds. The polling helpers (`capture()`, `wait_for_capture()`,
 `run_flow()`) use the same retrying `GET`.
 
 ```python
@@ -143,7 +140,7 @@ patient = PixelhookClient(api_key=os.environ["PIXELHOOK_API_KEY"], max_retries=5
 
 ### Rate limits and queue limits
 
-Each organization runs its plan's number of jobs (captures, audits, comparisons, flow-run pages) at
+Each organization runs its plan's number of jobs (captures, flow-run pages) at
 once, and more can wait in its queue. A submission beyond that returns HTTP 429 `QUEUE_FULL` with
 `Retry-After: 5`. Nothing is queued or charged, so it is safe to retry:
 
@@ -421,8 +418,7 @@ before, after and difference screenshots. Flow runs upload to the project's stor
 `captureOptions` > `goal` says in plain language what the whole flow is for; self-healing reads it.
 `captureOptions` also sets more capture options for every page (waits, failure conditions, request
 blocking, page cleanup, full-page controls, watermark, `locale`, `timezone`, `geolocation`,
-`stealth`, the managed proxy with `proxyMode` and `proxyCountry` (Pro plan and up; not on `audit` or
-`comparison` flows), `videoDurationMs`, `scrollVideo`). `daily` and `weekly` schedules can run at a
+`stealth`, the managed proxy with `proxyMode` and `proxyCountry` (Pro plan and up), `videoDurationMs`, `scrollVideo`). `daily` and `weekly` schedules can run at a
 local time: set `scheduleTimeOfDay` (`"09:30"`) and `scheduleTimezone` (`"America/New_York"`)
 together. An
 interactive flow captures its formats from the final page, and its `video` records the whole run,
@@ -508,10 +504,6 @@ for capture in client.iter_captures(status=["failed", "blocked"]):
 client.cancel_capture("cap_123")  # refunds its credits; it ends as failed, CANCELLED
 client.cancel_flow_run("flow_123", "run_123")  # pages already captured are kept and charged
 
-audits = client.list_audits("proj_123")["audits"]  # newest first, at most 100
-comparisons = client.list_comparisons("proj_123")["comparisons"]
-client.delete_audit(audits[0]["id"])
-client.delete_comparison(comparisons[0]["id"])
 client.delete_capture("cap_123")  # also deletes its stored artifacts
 
 # Project webhook signing secret. These two need a signed-in project admin's session token
@@ -583,8 +575,7 @@ ok = verify_webhook_signature(
 
 ### Webhook payloads
 
-Events: `capture.completed`, `capture.failed`, `audit.completed`, `audit.failed`,
-`comparison.completed`, `comparison.failed` and `batch.completed`. A blocked capture is sent as
+Events: `capture.completed`, `capture.failed` and `batch.completed`. A blocked capture is sent as
 `capture.failed` with `status: "blocked"`. A capture body is the full capture result plus `event`
 and `jobId` (the same value as `id`, `cap_...`). Binary outputs (`image`, `pdf`, `video`, `mhtml`)
 are objects `{ mime, base64, bytes }` (`video` adds `durationMs`, the recording's length); `html`,
