@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 (2026-12-31)
+
+- Needs `@pixelhook/sdk` 4.1.0 or later (was `^3.4.0`, which kept you on 3.x). SDK 4 removed the
+  methods for audits and comparisons, which these tools never used, so the tools work as before.
+
 ## 0.3.0 (2026-12-29)
 
 - `captureScreenshot` uses `deviceProfile` and `fullPage` from `captureOptions` when the model does not
