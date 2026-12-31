@@ -6,8 +6,10 @@ The date is the day the version was set in this repository.
 
 - **Breaking:** the **Compare Viewports** action is gone, because Pixelhook's API no longer has
   comparisons. To see a page on several devices, use one Capture Website step per device.
-- New format Audit in Capture Website (1 extra credit). Capture Website and Find Capture return the
-  performance, accessibility, SEO and security scores and the findings.
+- New format Audit in Capture Website (1 extra credit): performance, accessibility, SEO and security
+  scores with findings.
+- Capture Website and Find Capture return the results of the Audit, Accessibility, Metadata, Elements
+  and JSON formats. Before, only Markdown and text reached the Zap.
 
 ## 1.2.1 (2026-12-29)
 

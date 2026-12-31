@@ -183,29 +183,51 @@ describe('Capture Website', () => {
     expect(result.file).toMatch(/^hydrate\|\|\|.*downloadArtifact.*cap_1\.png.*\|\|\|hydrate$/);
   });
 
-  test('returns the audit report, also from Find Capture', async () => {
-    const audit = {
-      scores: { performance: 90, accessibility: 70, seo: 100, security: 80 },
-      metrics: { loadMs: 812 },
-      findings: [{ category: 'seo', severity: 'low', title: 'Short title', detail: 'x' }],
+  test('returns the results of the data formats, also from Find Capture', async () => {
+    const data = {
+      metadata: { title: 'Example Domain', linkCount: 1, openGraph: { 'og:title': 'Example' } },
+      elements: [{ id: 'el_1', tag: 'a', text: 'More', href: 'https://example.com/more', visible: true }],
+      json: { price: ['$9', '$19'] },
+      audit: {
+        scores: { performance: 90, accessibility: 70, seo: 100, security: 80 },
+        findings: [{ category: 'seo', severity: 'low', title: 'Short title', detail: 'x' }],
+      },
+      accessibility: {
+        counts: { critical: 1, serious: 0, moderate: 0, minor: 0 },
+        violations: [{ rule: 'image-alt', impact: 'critical', elements: 1 }],
+        needsReview: [],
+      },
     };
+    const formats = Object.keys(data);
+    const extractSelectors = { price: '.price' };
     api()
-      .post('/api/v1/captures', { url: 'https://example.com', formats: ['audit'] })
+      .post('/api/v1/captures', { url: 'https://example.com', formats, extractSelectors })
       .reply(202, { id: 'cap_1', status: 'queued' });
     api()
       .get('/api/v1/captures/cap_1')
       .twice()
-      .reply(200, { capture: { ...record, hasArtifact: false, extractedJson: { audit } } });
+      .reply(200, { capture: { ...record, hasArtifact: false, extractedJson: data } });
     const result = await appTester(App.creates.capture.operation.perform, {
       authData,
-      inputData: { url: 'https://example.com', formats: ['audit'] },
+      inputData: { url: 'https://example.com', formats, extractSelectors },
     });
-    expect(result).toMatchObject({ audit, file: null });
+    expect(result).toEqual(expect.objectContaining({ ...data, markdown: null, file: null }));
     const [found] = await appTester(App.searches.find_capture.operation.perform, {
       authData,
       inputData: { id: 'cap_1' },
     });
-    expect(found.audit).toEqual(audit);
+    expect(found).toEqual(expect.objectContaining(data));
+  });
+
+  test('returns null for formats that were not requested', async () => {
+    api().get('/api/v1/captures/cap_1').reply(200, { capture: record });
+    const [found] = await appTester(App.searches.find_capture.operation.perform, {
+      authData,
+      inputData: { id: 'cap_1' },
+    });
+    expect(found).toMatchObject({
+      metadata: null, elements: null, json: null, audit: null, accessibility: null,
+    });
   });
 
   test('sends stealth and managed proxy options and returns the diagnostics summary', async () => {
@@ -637,7 +659,9 @@ describe('triggers', () => {
   test('New Completed Capture does not offer fields that the capture list never fills', () => {
     const { sample, outputFields } = App.triggers.completed_capture.operation;
     const offered = outputFields.map((field) => field.key);
-    for (const key of ['markdown', 'text', 'audit', 'diagnosticsSummary']) {
+    for (const key of [
+      'markdown', 'text', 'metadata', 'elements', 'json', 'audit', 'accessibility', 'diagnosticsSummary',
+    ]) {
       expect(offered).not.toContain(key);
       expect(sample[key]).toBeNull();
     }

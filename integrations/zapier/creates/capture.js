@@ -6,7 +6,7 @@ const {
   submitAndWait,
   idempotencyField,
   captureOutputFields,
-  auditOutputFields,
+  formatOutputFields,
   captureSample,
 } = require('../lib/common');
 
@@ -237,7 +237,7 @@ module.exports = {
     },
     outputFields: [
       ...captureOutputFields,
-      ...auditOutputFields,
+      ...formatOutputFields,
       { key: 'file', label: 'File', type: 'file' },
       { key: 'note', label: 'Note' },
     ],
