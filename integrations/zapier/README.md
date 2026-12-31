@@ -27,7 +27,6 @@ Every request sends `Authorization: Bearer <key>` and `X-Pixelhook-Client: pixel
 | **Capture Website**   | Captures a URL or raw HTML. Options: formats (png, jpeg, webp, avif, tiff, gif, pdf, video, html, mhtml, markdown, text, metadata, elements, json, accessibility), device, full page, wait for selector, block ads and cookie banners, color scheme, stealth (`off`, `auto`, `always`; paid plans), managed residential proxy (Proxy Mode `always` and Proxy Country; Pro plan and up), preset. Returns the record, a `diagnosticsSummary` (what stealth and the proxy did, for example `stealth (auto): used, challenge cleared; proxy (de): 1.2 MB`) and a `file` (the image, or else the PDF) that later steps can upload to Google Drive, S3, email and so on. |
 | **Extract Markdown**  | Renders a page and returns `markdown`, `title` and `finalUrl`.                                                                                                                                                                                         |
 | **Run Flow**          | Starts a run of a saved Capture Flow (chosen from a dropdown) and returns the run: status, pages captured, credits, errors and capture IDs.                                                                                                             |
-| **Compare Viewports** | Captures one URL on 2 to 4 devices and returns the summary and one result per device. Needs the Starter plan or higher.                                                                                                                               |
 
 ### How actions wait for results
 
@@ -41,7 +40,7 @@ for up to 25 seconds (after 1, 2, 4, then every 5 seconds).
 - When a status check fails (a rate limit, a server or network error), the step does not fail: a
   failed step can run again and start a second job. It checks again, and when time runs out it
   returns the record with a `note` that gives the reason.
-- When a capture or comparison ends `failed` or `blocked`, the step fails with the error code and
+- When a capture ends `failed` or `blocked`, the step fails with the error code and
   message, for example `Capture cap_123 failed: The page returned HTTP 503. (TARGET_HTTP_ERROR)`.
   A flow run that fails is returned with `status: failed` and its `errorMessage`, so you can filter
   on it.
@@ -126,7 +125,7 @@ npm run validate   # schema check; the online checks need a Zapier login and net
 
 The tests mock the Pixelhook API with [nock](https://github.com/nock/nock). They cover the
 connection test, error mapping, capture polling, failed captures, the timeout case, Run Flow
-(including `FLOW_PAUSED`), Compare Viewports, Find Capture and the output of each trigger.
+(including `FLOW_PAUSED`), Find Capture and the output of each trigger.
 
 To try the app against the real API, use the Zapier CLI's `invoke` command:
 
@@ -149,7 +148,7 @@ index.js                     app definition (auth, middleware, triggers, creates
 authentication.js            API key, connection test
 hydrators.js                 downloads capture files for later Zap steps
 lib/common.js                headers, error handling, polling, shared fields and samples
-creates/                     Capture Website, Extract Markdown, Run Flow, Compare Viewports
+creates/                     Capture Website, Extract Markdown, Run Flow
 searches/capture.js          Find Capture
 triggers/                    New Completed Capture, New Flow Run, New Flow Alert, List Flows, List Captures
 test/app.test.js             jest tests

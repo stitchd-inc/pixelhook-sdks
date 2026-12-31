@@ -2,6 +2,11 @@
 
 The date is the day the version was set in this repository.
 
+## 2.0.0 (2026-12-31)
+
+- **Breaking:** the **Compare Viewports** action is gone, because Pixelhook's API no longer has
+  comparisons. To see a page on several devices, use one Capture Website step per device.
+
 ## 1.2.1 (2026-12-29)
 
 - A plan limit, a workspace policy or a missing key permission (403) no longer marks the connection as

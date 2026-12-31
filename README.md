@@ -14,7 +14,7 @@ The n8n and AI SDK packages are on npm, and the LangChain and LlamaIndex package
 
 | Path | What it is |
 | --- | --- |
-| [`integrations/zapier`](integrations/zapier) | Zapier app: capture, extract Markdown, run flows, compare devices; triggers for captures, flow runs and alerts |
+| [`integrations/zapier`](integrations/zapier) | Zapier app: capture, extract Markdown, run flows; triggers for captures, flow runs and alerts |
 | [`integrations/n8n`](integrations/n8n) | `n8n-nodes-pixelhook`: n8n node (also usable as an AI agent tool) and a signed-webhook trigger |
 | [`integrations/langchain-pixelhook`](integrations/langchain-pixelhook) | `langchain-pixelhook`: LangChain document loader and tools (Python) |
 | [`integrations/llama-index-readers-pixelhook`](integrations/llama-index-readers-pixelhook) | `llama-index-readers-pixelhook`: LlamaIndex reader (Python) |

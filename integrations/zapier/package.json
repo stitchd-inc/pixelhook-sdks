@@ -1,6 +1,6 @@
 {
   "name": "pixelhook-zapier",
-  "version": "1.2.1",
+  "version": "2.0.0",
   "description": "Zapier integration for Pixelhook: capture websites as screenshots, PDFs and Markdown, run Capture Flows and react to flow alerts.",
   "private": true,
   "license": "MIT",
