@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.1 (2027-01-02)
+
+Fixed:
+
+- README: PII redaction works on every paid plan, from Starter up. It said that it needs the Pro plan. The
+  code is the same as in 4.1.0.
+
 ## 4.1.0 (2026-12-31)
 
 New:
