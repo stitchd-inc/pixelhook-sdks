@@ -32,7 +32,7 @@ image = client.download_artifact(capture["id"])  # bytes (AVIF)
 ```
 
 Options such as `wait_for_selector`, `locale` and `timezone` work on every plan. PII redaction
-needs the Pro plan or above (on Free and Starter the request is refused with 403):
+needs a paid plan, Starter or above (on Free the request is refused with 403):
 
 ```python
 capture = client.capture(
